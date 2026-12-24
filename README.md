@@ -111,7 +111,7 @@ needs Bun and rsync, but no Git checkout or PM2. Install source dependencies wit
 `bun install --frozen-lockfile` before building.
 
 `bun run deploy` builds on the machine where it is invoked. On `pronix` it deploys directly;
-elsewhere it uses SSH host `ros`. Use `bun run deploy --local` to force direct deployment,
+elsewhere it uses SSH host `home`. Use `bun run deploy --local` to force direct deployment,
 `bun run deploy --host user@server` for another SSH destination, or add `--dry-run` to build
 and preview the file sync without stopping or modifying the deployed service.
 

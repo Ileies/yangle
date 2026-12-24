@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const target = '/var/www/yangle';
 const service = 'yangle.service';
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-let host = hostname().split('.')[0] === 'pronix' ? 'local' : 'ros';
+let host = hostname().split('.')[0] === 'pronix' ? 'local' : 'home';
 let dryRun = false;
 const cliArgs = Bun.argv.slice(2);
 for (let i = 0; i < cliArgs.length; i++) {
@@ -40,9 +40,8 @@ async function run(command: string[], input?: string, capture = false): Promise<
 }
 function remote(script: string, capture = false): Promise<string> {
 	if (host === 'local') return run(['bash', '-seuo', 'pipefail'], script, capture);
-	const destination = host === 'ros' ? 'root@rizinos.com' : host;
 	return run(
-		['ssh', '-F', '/dev/null', '-o', 'ConnectTimeout=10', '--', destination, 'bash -seuo pipefail'],
+		['ssh', '-o', 'ConnectTimeout=10', '--', host, 'bash -seuo pipefail'],
 		script,
 		capture
 	);
@@ -62,7 +61,7 @@ bun --eval ${quote(`${helper}\ndeployDatabase(${JSON.stringify(action)}, ${JSON.
 
 function databaseLocation(path: string): string {
 	if (host === 'local') return path;
-	return `${host === 'ros' ? 'root@rizinos.com' : host}:${path}`;
+	return `${host}:${path}`;
 }
 
 async function main(): Promise<void> {
@@ -103,9 +102,8 @@ if [[ $(id -u) != 0 ]]; then sudo -n -l systemctl stop ${service} >/dev/null; su
 	];
 	let dest = `${target}/`;
 	if (host !== 'local') {
-		const destination = host === 'ros' ? 'root@rizinos.com' : host;
-		sync.push('-e', 'ssh -F /dev/null -o ConnectTimeout=10');
-		dest = `${destination}:${target}/`;
+		sync.push('-e', 'ssh -o ConnectTimeout=10');
+		dest = `${host}:${target}/`;
 	}
 	if (dryRun) {
 		await run(['rsync', ...sync, '--dry-run', '--', 'build/', dest]);
@@ -118,7 +116,7 @@ if [[ $(id -u) != 0 ]]; then sudo -n -l systemctl stop ${service} >/dev/null; su
 	const scratch = mkdtempSync(join(tmpdir(), 'yangle-deploy-'));
 	const token = crypto.randomUUID();
 	const transfer = ['rsync', '-az', '-s'];
-	if (host !== 'local') transfer.push('-e', 'ssh -F /dev/null -o ConnectTimeout=10');
+	if (host !== 'local') transfer.push('-e', 'ssh -o ConnectTimeout=10');
 	let stopped = false;
 	let failure: unknown;
 	try {
