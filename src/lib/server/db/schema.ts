@@ -6,7 +6,7 @@ import {
 	Orientation,
 	ResolveMode
 } from '../../types';
-import { integer, real, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core';
+import { integer, primaryKey, real, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core';
 
 export const users = sqliteTable('users', {
 	email: text('email').notNull().primaryKey(),
@@ -40,6 +40,35 @@ export const sessions = sqliteTable('sessions', {
 		.references(() => users.email, { onDelete: 'cascade' })
 		.notNull(),
 	createdAt: integer('created_at').notNull(),
+	expiresAt: integer('expires_at').notNull()
+});
+
+// RizinOS accounts that can sign in to a Yangle account, one per account. Issuer and subject
+// together identify a RizinOS user for good; their email address and username can change.
+export const rizinosAccounts = sqliteTable(
+	'rizinos_accounts',
+	{
+		issuer: text('issuer').notNull(),
+		subject: text('subject').notNull(),
+		email: text('email')
+			.references(() => users.email, { onDelete: 'cascade' })
+			.notNull()
+			.unique(),
+		connectedAt: integer('connected_at').notNull()
+	},
+	(t) => [primaryKey({ columns: [t.issuer, t.subject] })]
+);
+
+// RizinOS logins under way: what the answer has to match. The id is in a cookie of the browser
+// that started the login. Deleted when the browser comes back, or by a later login once expired.
+export const rizinosLogins = sqliteTable('rizinos_logins', {
+	id: text('id').notNull().primaryKey(),
+	state: text('state').notNull(),
+	nonce: text('nonce').notNull(),
+	codeVerifier: text('code_verifier').notNull(),
+	redirectTo: text('redirect_to'),
+	// Set when a signed-in user connects RizinOS to their account, null for a sign-in.
+	connectEmail: text('connect_email').references(() => users.email, { onDelete: 'cascade' }),
 	expiresAt: integer('expires_at').notNull()
 });
 

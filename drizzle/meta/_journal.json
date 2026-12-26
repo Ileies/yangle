@@ -50,6 +50,13 @@
 			"when": 1793532251658,
 			"tag": "0006_dizzy_magdalene",
 			"breakpoints": true
+		},
+		{
+			"idx": 7,
+			"version": "6",
+			"when": 1798326151573,
+			"tag": "0007_kind_slipstream",
+			"breakpoints": true
 		}
 	]
 }
