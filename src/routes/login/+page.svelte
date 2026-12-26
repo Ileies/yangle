@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { KeyRound, Send } from '@lucide/svelte';
+	import LegalLinks from '#lib/components/LegalLinks.svelte';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -59,4 +60,6 @@
 			>
 		</form>
 	{/if}
+
+	<LegalLinks newTab />
 </div>

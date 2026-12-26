@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { Check } from '@lucide/svelte';
+	import LegalLinks from '#lib/components/LegalLinks.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -46,4 +47,6 @@
 			<p class="text-sm text-error">{errorMessage}</p>
 		{/if}
 	{/if}
+
+	<LegalLinks />
 </div>

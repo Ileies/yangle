@@ -75,6 +75,10 @@ easiest way to develop locally.
 | `ORIGIN`                                                            | Public app origin used to build absolute links in emails; defaults to `http://localhost:5173` in development                                                                                                                                                        |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | SMTP creds for sending real magic-link emails. Leave blank in dev — see above. `SMTP_FROM`'s domain must have SPF/DKIM authorization on that SMTP account, or receiving providers will silently spam-filter or drop the mail even though your server "accepted" it. |
 
+`LEGAL_NAME` and `LEGAL_EMAIL` name the person responsible for the site on `/imprint` and
+`/privacy`. The running server reads them, so production needs them too; without both, the two
+pages answer with a 500.
+
 The app, Drizzle CLI and deployment database backups all use the same `DATA_DIR`.
 The directory is created automatically. To separate data from code, set this in `.env`:
 
@@ -341,6 +345,14 @@ is a same-session convenience on top.
   photo × user. This does not confirm the client received every byte. Re-downloading is always
   allowed ("new" is a badge, not a filter).
 - Duplicate display names within one ZIP get the photo id appended before the extension.
+
+### Privacy page and imprint
+
+`/privacy` and `/imprint` (`src/routes/(legal)/`) are readable without signing in and linked from
+the login, invite and profile pages (`LegalLinks.svelte`). The privacy text describes what the code
+really does, so update it, including its date, in the same change whenever stored, visible or sent
+data changes: tables, files, cookies, browser storage, emails, external links, server logs, or what
+deletion removes.
 
 ## Data model
 

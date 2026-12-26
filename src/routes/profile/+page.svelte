@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { LogOut, Save } from '@lucide/svelte';
+	import LegalLinks from '#lib/components/LegalLinks.svelte';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -43,4 +44,6 @@
 			>
 		</form>
 	</div>
+
+	<LegalLinks />
 </div>
