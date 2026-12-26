@@ -30,12 +30,16 @@ export const actions: Actions = {
 
 		const result = z.email().safeParse(email);
 		if (!result.success) {
-			return fail(400, { error: 'Enter a valid email address.', email });
+			return fail(400, { error: 'Enter a valid email address.', email, redirectTo });
 		}
 
 		const link = await createMagicLink(email, redirectTo);
 		if (!link) {
-			return fail(429, { error: 'Please wait a minute before requesting another link.', email });
+			return fail(429, {
+				error: 'Please wait a minute before requesting another link.',
+				email,
+				redirectTo
+			});
 		}
 		await sendMagicLinkEmail(email, link.token, link.code);
 

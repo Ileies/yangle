@@ -4,6 +4,9 @@
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
+
+	// A failed attempt leaves the address of the page without its parameters.
+	let redirectTo = $derived(form?.redirectTo ?? data.redirectTo ?? '');
 </script>
 
 <svelte:head>
@@ -41,7 +44,7 @@
 		</form>
 	{:else}
 		<form method="POST" action="?/send" class="flex w-full max-w-sm flex-col gap-3">
-			<input type="hidden" name="redirectTo" value={data.redirectTo ?? ''} />
+			<input type="hidden" name="redirectTo" value={redirectTo} />
 			<input
 				type="email"
 				name="email"
