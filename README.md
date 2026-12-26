@@ -423,7 +423,7 @@ deliberate visual nods reinforce it without turning the UI kitschy: the near-dup
 resolution screen's split-screen divider is a curved S-line (literally the yin-yang boundary
 shape), not a straight one; its midpoint follows the drag and its control points scale with the
 drag offset instead of flattening at the extremes. Deliberately kept to just this one spot for the
-MVP: no yin-yang imagery in navigation, icons or the logo, which is a branding decision for later.
+MVP: the look otherwise stays neutral, with no yin-yang imagery in navigation, icons or the logo.
 
 ## Status / roadmap
 

@@ -33,23 +33,21 @@ oversights. See `CLAUDE.md` for operational gotchas when working in this repo.
 
 - [ ] **HEIC/HEIF and AVIF uploads on Linux**: restore once Bun ships a suitable codec (currently
       macOS/Windows only; Linux gives a per-file error asking for JPEG/PNG).
-- [ ] **`live` resolve mode** for `together`-mode albums (Phase 2+): when person A swipes a photo
-      it leaves person B's queue via Server-Sent Events (one-directional push is enough, no
-      WebSockets). The same SSE infrastructure would also enable live-updating an in-progress
-      swipe queue when someone else adds photos (the queue is currently a load-time snapshot), so
-      build it once for both.
 - [ ] **CDN/reverse-proxy cache** in front of the origin (e.g. Cloudflare free tier): the biggest
       lever for the Germany-to-China latency problem. Infra decision, outside this repo.
-- [ ] **Design language** (optional, low priority): echo the yin-yang curve as soft curved
-      regions behind the swipe deck's keep/delete zone indicators instead of a hard left/right
-      split. Only if cheap once real-device testing is done. Keep yin-yang imagery out of
-      navigation, icons and the logo until the app has a branding direction.
 
 ## Ideas, not asked for
 
 - Read-only "merge view" for `independent` albums showing where participants agree (a diff query
   over `decisions`, no new mechanism).
 - Before/after comparison in the review list beyond the current badge/filter view.
+
+## Decided against (2026-12-24)
+
+- **Live updates for shared albums** (`live` resolve mode, live-updating swipe queue): not built.
+  Everybody swipes everything and conflicts are resolved at the end.
+- **Yin-yang branding**: the look stays neutral. No yin-yang imagery in the logo, icons, navigation
+  or behind the keep/delete zones.
 
 ## Deliberately out of scope for the MVP
 

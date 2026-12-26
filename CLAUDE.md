@@ -96,5 +96,4 @@ oversights: video support, disk garbage collection for orphaned files, route/dat
 tests (only pure-logic unit tests exist), process/reverse-proxy configuration in this repo (production runs as
 a systemd service defined in the NixOS config, deployed with `bun run deploy`), admin/moderation
 tooling, a full accessibility pass, and the `live` (SSE-based) resolve mode for `together`-mode
-sharing (`swipe-all-then-resolve` is built; `live` needs realtime infra this app doesn't have
-yet).
+sharing (`swipe-all-then-resolve` is built; the owner decided against `live` on 2026-12-24).
