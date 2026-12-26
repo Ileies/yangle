@@ -8,6 +8,7 @@
 		LOGIN_CODE_LENGTH,
 		MAGIC_LINK_TTL_MS,
 		PREVIEW_MAX_PX,
+		RIZINOS_LOGIN_TTL_MS,
 		SESSION_TTL_MS,
 		THUMBNAIL_MAX_PX
 	} from '#lib/constants.js';
@@ -16,6 +17,7 @@
 	let { data }: { data: PageData } = $props();
 
 	const linkMinutes = MAGIC_LINK_TTL_MS / 60_000;
+	const rizinosMinutes = RIZINOS_LOGIN_TTL_MS / 60_000;
 	const sessionDays = SESSION_TTL_MS / 86_400_000;
 </script>
 
@@ -28,7 +30,7 @@
 </svelte:head>
 
 <h1>Privacy</h1>
-<p class="text-sm text-base-content/60">Last updated: 24 December 2026</p>
+<p class="text-sm text-base-content/60">Last updated: 27 December 2026</p>
 
 <h2>In short</h2>
 <ul>
@@ -69,6 +71,30 @@
 	This is needed to provide the app to you. The legal basis is Art. 6(1)(b) GDPR. Without an email
 	address you cannot use Yangle.
 </p>
+
+<h2>Login with RizinOS</h2>
+<p>
+	If the sign-in page offers it, you can sign in with an account at RizinOS instead of an email.
+	This is your choice, and nothing is exchanged with RizinOS unless you press one of its buttons.
+	Your browser then goes to RizinOS, which learns that you want to use Yangle and asks for your
+	approval. For what happens there, the
+	<a href="https://rizinos.com/privacy" rel="noopener noreferrer">privacy policy of RizinOS</a> applies.
+</p>
+<p>
+	Yangle receives the ID of your RizinOS account and permission to read your name, username and
+	email address there. It reads them only when you sign in with a RizinOS account that is not
+	connected yet. If that creates a new account, the server stores the email address and the name,
+	which becomes your display name. Otherwise it stores none of them. For every connected account,
+	the server stores the RizinOS ID and the time of the connection. You can disconnect RizinOS in
+	your profile, which deletes both.
+</p>
+<p>
+	While you are signing in this way, the server also stores random values that protect the sign-in,
+	the page you wanted to open and, if you connect RizinOS to your account, your email address. They
+	are deleted when you come back. If you do not, they expire after {rizinosMinutes} minutes and are deleted
+	the next time somebody uses this login.
+</p>
+<p>The legal basis is Art. 6(1)(b) GDPR.</p>
 
 <h2>If someone invited you</h2>
 <p>
@@ -164,6 +190,10 @@
 		set when you sign in.
 	</li>
 	<li>
+		If you use the login with RizinOS, a cookie named "rizinos_login" connects your way there and
+		back. It is deleted when you return, or after {rizinosMinutes} minutes.
+	</li>
+	<li>
 		The local storage remembers two display settings: whether the swipe view may rotate and whether
 		the photo viewer shows its buttons.
 	</li>
@@ -193,8 +223,8 @@
 	I run the server myself, and it is located in Germany. The connection to it is encrypted. The web
 	server logs each request: IP address, date and time, the requested address, the status and size of
 	the response, the referring page and the browser identification, if your browser sends them. The
-	requested address can contain a sign-in or invite link. These logs are deleted after seven days at
-	most.
+	requested address can contain a sign-in or invite link, or the one-time code of a login with
+	RizinOS. These logs are deleted after seven days at most.
 </p>
 <p>
 	Error messages go to the system log. They can contain the IP address and the requested address, or

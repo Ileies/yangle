@@ -14,7 +14,8 @@ SQLite app that keeps uploaded photos on local disk.
 ## Features
 
 - **Passwordless auth** - magic-link email sign-in with a 6-digit code alternative (for signing in
-  on a different device than the one the email is read on), revocable sessions.
+  on a different device than the one the email is read on), revocable sessions. Optionally
+  **Login with RizinOS**, see [Login with RizinOS](#login-with-rizinos).
 - **Albums**: create, upload (drag/pick files or a whole folder), share. HEIC/HEIF and AVIF
   decoding requires a supported macOS/Windows host; Linux uploads must use JPEG, PNG or WebP.
 - **Dedup on upload** — content-hash based, so re-uploading the same photo (even renamed) never
@@ -43,6 +44,7 @@ SQLite app that keeps uploaded photos on local disk.
 - **`Bun.Image`** for thumbnails, previews and JPEG compatibility renditions on supported hosts;
   **`pngjs`** reads the small generated PNGs used for duplicate fingerprints (pure JavaScript).
   **`fflate`** handles streamed ZIP downloads.
+- **`openid-client`** for the OpenID Connect side of Login with RizinOS
 - `bun test` for unit tests of pure logic; no route, database or gesture tests yet, see `TODO.md`
 - Installable PWA (`static/manifest.webmanifest` + icons). No offline support: the app is
   inherently server-backed, only the installability layer is provided.
@@ -74,6 +76,10 @@ easiest way to develop locally.
 | `DATA_DIR`                                                          | Root for all persistent data: `local.db`, originals, previews, thumbnails and ZIPs. Defaults to `storage/`. Relative to the working directory, or an absolute path such as `/var/lib/yangle`.                                                                       |
 | `ORIGIN`                                                            | Public app origin used to build absolute links in emails; defaults to `http://localhost:5173` in development                                                                                                                                                        |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | SMTP creds for sending real magic-link emails. Leave blank in dev — see above. `SMTP_FROM`'s domain must have SPF/DKIM authorization on that SMTP account, or receiving providers will silently spam-filter or drop the mail even though your server "accepted" it. |
+
+`RIZINOS_CLIENT_ID` and `RIZINOS_CLIENT_SECRET` switch on [Login with RizinOS](#login-with-rizinos);
+without both, the app never mentions it. `RIZINOS_ISSUER` defaults to production,
+`https://api.rizinos.com`.
 
 `LEGAL_NAME` and `LEGAL_EMAIL` name the person responsible for the site on `/imprint` and
 `/privacy`. The running server reads them, so production needs them too; without both, the two
@@ -185,6 +191,37 @@ Node's ESM loader, which doesn't understand the `bun:sqlite` import scheme used 
   `/invite/[token]` can send a visitor through sign-in and back.
 - `POST /logout` ends the current session. `/profile` edits the display name, lists owned and
   shared albums, and offers "log out everywhere" (`destroyAllSessions()`).
+
+### Login with RizinOS
+
+RizinOS is an OpenID Connect provider and Yangle a confidential client of it. The contract is in
+`apps/backend/docs/oauth-provider.md` of the RizinOS repository.
+
+**Setup.** A RizinOS admin registers the app at `https://rizinos.com/admin`, tab **Login Apps**:
+type "Confidential: secret in the Authorization header", scopes `profile` and `email`, callback URL
+`<ORIGIN>/login/rizinos/callback` (compared character by character). Put the client id and the
+secret, which is shown once, into the environment. For development, register
+`http://localhost:5173/login/rizinos/callback` as well; RizinOS then asks for approval every time.
+
+**Flow** (`server/rizinos.ts`). The buttons on `/login` and `/profile` post to a form action, which
+stores state, nonce and PKCE verifier in `rizinos_logins`, puts the row's id into a cookie and
+sends the browser to RizinOS. `/login/rizinos/callback` takes the row, so every login works once
+and only in the browser that started it, and lets `openid-client` check the answer. Then:
+
+| RizinOS user                                     | Result                                              |
+| ------------------------------------------------ | --------------------------------------------------- |
+| connected to a Yangle account                    | signed in to that account                           |
+| unknown, verified email without an account here  | new account with that email and the RizinOS name    |
+| unknown, verified email that has an account here | sign in by email first, then connect in the profile |
+| unknown, email not verified by RizinOS           | same, without revealing whether an account exists   |
+
+- **`(issuer, subject)` identifies a RizinOS user, never the email**, which can change hands. That
+  is why an existing account, a placeholder from an album invite included, is never opened because
+  the addresses match. Don't "simplify" this into linking by email.
+- A Yangle account has at most one RizinOS account and the other way round. Disconnecting is always
+  safe, because signing in by email keeps working.
+- The session is Yangle's own. Withdrawing the approval at RizinOS doesn't end it, "log out
+  everywhere" does. Changes of the email address at RizinOS don't reach Yangle.
 
 ### Albums and upload
 
@@ -367,6 +404,8 @@ separate mechanisms.
 | `users`                                      | keyed by email                                                                                    |
 | `magic_links`                                | one-time login tokens + 6-digit codes (5 guesses max), 15 min TTL                                 |
 | `sessions`                                   | revocable server-side sessions, 30 day TTL                                                        |
+| `rizinos_accounts`                           | RizinOS account (issuer + subject) that signs in to a user, at most one per user                  |
+| `rizinos_logins`                             | RizinOS logins under way (state, nonce, PKCE verifier), 30 min TTL, deleted on return             |
 | `albums`                                     | owner, name, invite link/role, `decisionMode` (independent/together), `resolveMode`               |
 | `album_shares`                               | who an album is shared with + role (`contributor` can add photos, `viewer` can only decide)       |
 | `photos`                                     | one row per **unique** image (dedup'd by content hash) per album                                  |
@@ -396,6 +435,7 @@ src/
         schema.ts        — Drizzle schema
         index.ts          — `db` export (drizzle client, opens `bun:sqlite`, enables FK pragma)
       auth.ts              — magic-link + session helpers
+      rizinos.ts           - Login with RizinOS: OpenID Connect flow, connecting accounts
       mail.ts               — sends magic-link/share emails (falls back to console.log in dev)
       storage.ts            — local-disk upload storage, thumbnail/preview generation, hashing
       albums.ts              — role/permission checks, album CRUD, sharing, invites

@@ -4,6 +4,12 @@ Everything that is built is documented in `README.md` (features, design, data mo
 only tracks what is still open, plus deliberate deferrals so gaps read as decisions, not
 oversights. See `CLAUDE.md` for operational gotchas when working in this repo.
 
+## Open: rollout
+
+- [ ] **Login with RizinOS in production**: register the app and set `RIZINOS_CLIENT_ID` and
+      `RIZINOS_CLIENT_SECRET` for the production service, see "Login with RizinOS" in `README.md`.
+      The button stays hidden until then.
+
 ## Open: verification
 
 - [ ] **Bun.Image migration checks**: duplicate grouping across colour profiles, portrait
