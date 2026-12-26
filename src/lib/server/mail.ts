@@ -1,8 +1,6 @@
 import nodemailer from 'nodemailer';
-import { ORIGIN, SMTP_FROM, SMTP_HOST, SMTP_PASS, SMTP_PORT, SMTP_USER } from '$app/env/private';
-
-const appOrigin = ORIGIN || (process.env.NODE_ENV === 'development' ? 'http://localhost:5173' : '');
-if (!appOrigin) throw new Error('ORIGIN is not set');
+import { SMTP_FROM, SMTP_HOST, SMTP_PASS, SMTP_PORT, SMTP_USER } from '$app/env/private';
+import { appOrigin } from '#lib/server/appOrigin.js';
 
 const transporter = SMTP_HOST
 	? nodemailer.createTransport({

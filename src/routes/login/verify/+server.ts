@@ -1,7 +1,7 @@
 import { redirect } from '@sveltejs/kit';
-import { dev } from '$app/env';
 import { consumeMagicLink } from '#lib/server/auth.js';
-import { SESSION_COOKIE, SESSION_TTL_MS } from '#lib/constants.js';
+import { safeRedirectTo } from '#lib/server/redirectTo.js';
+import { setSessionCookie } from '#lib/server/sessionCookie.js';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ url, cookies }) => {
@@ -11,17 +11,6 @@ export const GET: RequestHandler = async ({ url, cookies }) => {
 	const consumed = await consumeMagicLink(token);
 	if (!consumed) redirect(303, '/login?error=invalid');
 
-	cookies.set(SESSION_COOKIE, consumed.sessionToken, {
-		path: '/',
-		httpOnly: true,
-		secure: !dev,
-		sameSite: 'lax',
-		maxAge: SESSION_TTL_MS / 1000
-	});
-
-	const redirectTo = consumed.redirectTo;
-	redirect(
-		303,
-		redirectTo && redirectTo.startsWith('/') && !redirectTo.startsWith('//') ? redirectTo : '/'
-	);
+	setSessionCookie(cookies, consumed.sessionToken);
+	redirect(303, safeRedirectTo(consumed.redirectTo) ?? '/');
 };

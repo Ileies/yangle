@@ -1,22 +1,16 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { z } from 'zod';
-import { dev } from '$app/env';
 import { createMagicLink, consumeLoginCode } from '#lib/server/auth.js';
 import { sendMagicLinkEmail } from '#lib/server/mail.js';
-import { LOGIN_CODE_LENGTH, SESSION_COOKIE, SESSION_TTL_MS } from '#lib/constants.js';
+import { safeRedirectTo } from '#lib/server/redirectTo.js';
+import { setSessionCookie } from '#lib/server/sessionCookie.js';
+import { LOGIN_CODE_LENGTH } from '#lib/constants.js';
 import type { Actions, PageServerLoad } from './$types';
 
 const ERROR_MESSAGES: Record<string, string> = {
 	missing: 'Missing login link. Request a new one below.',
 	invalid: 'That link is invalid or has expired. Request a new one below.'
 };
-
-// Only ever a same-origin, single-leading-slash path (e.g. an invite link) - never an absolute
-// URL, which would make this an open redirect.
-function safeRedirectTo(value: string | null): string | null {
-	if (!value || !value.startsWith('/') || value.startsWith('//')) return null;
-	return value;
-}
 
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const redirectTo = safeRedirectTo(url.searchParams.get('redirectTo'));
@@ -72,13 +66,7 @@ export const actions: Actions = {
 			});
 		}
 
-		cookies.set(SESSION_COOKIE, consumed.sessionToken, {
-			path: '/',
-			httpOnly: true,
-			secure: !dev,
-			sameSite: 'lax',
-			maxAge: SESSION_TTL_MS / 1000
-		});
+		setSessionCookie(cookies, consumed.sessionToken);
 		redirect(303, safeRedirectTo(consumed.redirectTo) ?? '/');
 	}
 };
