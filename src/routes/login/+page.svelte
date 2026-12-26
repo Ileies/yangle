@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { KeyRound, Send } from '@lucide/svelte';
+	import { KeyRound, LogIn, Send } from '@lucide/svelte';
 	import LegalLinks from '#lib/components/LegalLinks.svelte';
 	import type { ActionData, PageData } from './$types';
 
@@ -62,6 +62,15 @@
 				><Send class="size-4" /> Send login link</button
 			>
 		</form>
+		{#if data.rizinosEnabled}
+			<div class="divider mx-auto my-0 w-full max-w-sm text-sm text-base-content/60">or</div>
+			<form method="POST" action="?/rizinos" class="w-full max-w-sm">
+				<input type="hidden" name="redirectTo" value={redirectTo} />
+				<button type="submit" class="btn btn-outline w-full"
+					><LogIn class="size-4" /> Login with RizinOS</button
+				>
+			</form>
+		{/if}
 	{/if}
 
 	<LegalLinks newTab />

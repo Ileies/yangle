@@ -9,6 +9,10 @@ export const variables = defineEnvVars({
 	LEGAL_EMAIL: { schema: optionalString },
 	LEGAL_NAME: { schema: optionalString },
 	ORIGIN: { schema: optionalString },
+	// Login with RizinOS. Without id and secret the login is not offered.
+	RIZINOS_CLIENT_ID: { schema: optionalString },
+	RIZINOS_CLIENT_SECRET: { schema: optionalString },
+	RIZINOS_ISSUER: { schema: (input) => input || 'https://api.rizinos.com' },
 	SMTP_FROM: { schema: optionalString },
 	SMTP_HOST: { schema: optionalString },
 	SMTP_PASS: { schema: optionalString },

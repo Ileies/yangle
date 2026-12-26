@@ -1,8 +1,9 @@
-import { fail, redirect } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import { z } from 'zod';
 import { createMagicLink, consumeLoginCode } from '#lib/server/auth.js';
 import { sendMagicLinkEmail } from '#lib/server/mail.js';
 import { safeRedirectTo } from '#lib/server/redirectTo.js';
+import { rizinosEnabled, rizinosErrorMessage, startRizinosLogin } from '#lib/server/rizinos.js';
 import { setSessionCookie } from '#lib/server/sessionCookie.js';
 import { LOGIN_CODE_LENGTH } from '#lib/constants.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -17,7 +18,11 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	if (locals.user) redirect(303, redirectTo ?? '/');
 
 	const error = url.searchParams.get('error');
-	return { error: error ? (ERROR_MESSAGES[error] ?? null) : null, redirectTo };
+	return {
+		error: (error && ERROR_MESSAGES[error]) || rizinosErrorMessage(url.searchParams.get('rizinos')),
+		redirectTo,
+		rizinosEnabled
+	};
 };
 
 export const actions: Actions = {
@@ -72,5 +77,19 @@ export const actions: Actions = {
 
 		setSessionCookie(cookies, consumed.sessionToken);
 		redirect(303, safeRedirectTo(consumed.redirectTo) ?? '/');
+	},
+
+	rizinos: async ({ request, cookies }) => {
+		if (!rizinosEnabled) error(404, 'Login with RizinOS is not set up');
+
+		const data = await request.formData();
+		const redirectTo = safeRedirectTo(String(data.get('redirectTo') ?? ''));
+
+		const url = await startRizinosLogin(cookies, { redirectTo });
+		if (url) redirect(303, url, { external: [url.origin] });
+
+		const params = new URLSearchParams({ rizinos: 'unavailable' });
+		if (redirectTo) params.set('redirectTo', redirectTo);
+		redirect(303, `/login?${params}`);
 	}
 };

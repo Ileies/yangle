@@ -5,6 +5,8 @@ export const LOGIN_CODE_LENGTH = 6;
 export const LOGIN_CODE_MAX_ATTEMPTS = 5; // wrong guesses before a link's code stops working
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 export const SESSION_COOKIE = 'session';
+export const RIZINOS_LOGIN_TTL_MS = 30 * 60 * 1000; // 30 minutes, as long as RizinOS waits for the user
+export const RIZINOS_LOGIN_COOKIE = 'rizinos_login';
 
 // Image pipeline. Three sizes per photo:
 //  - thumbnail: grid views and the duplicate-resolution split screen
