@@ -1,11 +1,29 @@
-import { fail, redirect } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import { destroyAllSessions, updateDisplayName } from '#lib/server/auth.js';
+import {
+	disconnectRizinos,
+	getRizinosConnection,
+	rizinosEnabled,
+	rizinosErrorMessage,
+	startRizinosLogin
+} from '#lib/server/rizinos.js';
 import { SESSION_COOKIE } from '#lib/constants.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, url }) => {
 	if (!locals.user) redirect(303, '/login');
-	return { user: locals.user };
+
+	const connection = await getRizinosConnection(locals.user.email);
+	const result = url.searchParams.get('rizinos');
+	return {
+		user: locals.user,
+		rizinos: {
+			enabled: rizinosEnabled,
+			connectedAt: connection?.connectedAt ?? null,
+			justConnected: result === 'done' && connection !== null,
+			error: rizinosErrorMessage(result)
+		}
+	};
 };
 
 export const actions: Actions = {
@@ -18,6 +36,22 @@ export const actions: Actions = {
 
 		await updateDisplayName(locals.user.email, displayName);
 		return { updated: true };
+	},
+
+	connectRizinos: async ({ cookies, locals }) => {
+		if (!locals.user) redirect(303, '/login');
+		if (!rizinosEnabled) error(404, 'Login with RizinOS is not set up');
+
+		const url = await startRizinosLogin(cookies, { connectEmail: locals.user.email });
+		if (url) redirect(303, url, { external: [url.origin] });
+		redirect(303, '/profile?rizinos=unavailable');
+	},
+
+	disconnectRizinos: async ({ locals }) => {
+		if (!locals.user) redirect(303, '/login');
+
+		await disconnectRizinos(locals.user.email);
+		redirect(303, '/profile');
 	},
 
 	logoutEverywhere: async ({ cookies, locals }) => {
