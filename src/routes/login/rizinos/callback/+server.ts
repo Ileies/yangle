@@ -16,8 +16,8 @@ export const GET: RequestHandler = async ({ url, cookies, locals }) => {
 
 	const params = new URLSearchParams({ rizinos: result.error });
 	if (locals.user) redirect(303, `/profile?${params}`);
-	// These two are solved in the profile, so signing in by email leads there.
-	const solvedInProfile = result.error === 'connected' || result.error === 'unverified';
+	// This one is solved in the profile, so signing in by email leads there.
+	const solvedInProfile = result.error === 'connected';
 	const redirectTo = result.redirectTo ?? (solvedInProfile ? '/profile' : null);
 	if (redirectTo) params.set('redirectTo', redirectTo);
 	redirect(303, `/login?${params}`);

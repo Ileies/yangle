@@ -2,12 +2,12 @@
 // `openid-client` does the protocol, this file decides which Yangle account a RizinOS user gets:
 //
 //  - Known (issuer, subject): the account it is connected to.
-//  - Unknown, with a proven email address: the account with that address, created if there is
-//    none. It is connected from then on. This trusts RizinOS to vouch for addresses, which is fine
-//    because both apps have the same owner. Don't copy it for another provider.
-//  - Anybody else has to sign in by email and connect RizinOS from the profile. That includes an
-//    address whose account is connected to another RizinOS user: the address may have changed
-//    hands, (issuer, subject) can't.
+//  - Unknown: the account with their email address, created if there is none. It is connected from
+//    then on. This trusts RizinOS to only sign in users who have confirmed their address, which is
+//    fine because both apps have the same owner. Don't copy it for another provider.
+//  - Unknown, but the account with their address is connected to another RizinOS user: they have to
+//    sign in by email and disconnect that one in the profile. The address may have changed hands,
+//    (issuer, subject) can't.
 import * as oidc from 'openid-client';
 import { and, eq, gt, lte } from 'drizzle-orm';
 import type { Cookies } from '@sveltejs/kit';
@@ -30,8 +30,6 @@ const ERROR_MESSAGES = {
 	expired: 'That RizinOS login has expired. Try again.',
 	denied: 'You did not allow the login with RizinOS.',
 	failed: 'The login with RizinOS did not work. Try again or sign in by email.',
-	unverified:
-		'RizinOS has not verified your email address. Sign in by email, then connect RizinOS in your profile.',
 	signedOut: 'You were signed out in the meantime. Sign in, then connect RizinOS again.',
 	taken: 'That RizinOS account is already connected to another Yangle account.',
 	connected:
@@ -173,7 +171,7 @@ export async function finishRizinosLogin(
 		const account = newAccountFromClaims(
 			await oidc.fetchUserInfo(config, tokens.access_token, sub)
 		);
-		if (!account) return failed('unverified');
+		if (!account) return failed('failed');
 		const error = openAccount(iss, sub, account);
 		if (error) return failed(error);
 		return { type: 'signedIn', email: account.email, redirectTo: login.redirectTo };
