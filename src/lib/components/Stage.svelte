@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
+	import { themeColor } from '#lib/themeColor.js';
 
 	// The dark, full-screen frame for looking at one photo at a time: a slim bar on top, the
 	// photo, and the controls below it, or next to it on a phone held sideways.
@@ -17,12 +18,7 @@
 	} = $props();
 
 	// Colours the browser and status bar like the stage while it is open.
-	onMount(() => {
-		const metas = [...document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')];
-		const before = metas.map((meta) => meta.content);
-		for (const meta of metas) meta.content = '#0b0d10';
-		return () => metas.forEach((meta, i) => (meta.content = before[i]));
-	});
+	onMount(() => themeColor('#111b20'));
 </script>
 
 <main data-theme="dark" class="stage fixed inset-0 z-40 overflow-hidden bg-base-100">
@@ -60,7 +56,7 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		gap: 1.25rem;
+		gap: clamp(0.625rem, 3.2vw, 1.25rem);
 		padding: 1rem 0.75rem;
 	}
 	.chrome {

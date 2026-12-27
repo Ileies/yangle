@@ -20,10 +20,10 @@
 	import { DecisionStatus } from '#lib/types.js';
 	import { clamp } from '#lib/utils.js';
 	import { clampPan, NO_ZOOM, zoomAround, type Point, type Transform } from '#lib/zoom.js';
-	import Mark from './Mark.svelte';
+	import WaxMark from './WaxMark.svelte';
 
-	// One photo of the deck. It fills its positioned parent, and the photo itself is the card, in
-	// its own proportions. Only the card at depth 0 reacts to gestures. One finger swipes while
+	// One photo of the deck, as a print on a stack. It fills its positioned parent, in the photo's
+	// own proportions. Only the card at depth 0 reacts to gestures. One finger swipes while
 	// the photo is not zoomed and pans while it is, two fingers always zoom.
 	let {
 		photo,
@@ -37,6 +37,8 @@
 		// The page around the deck has to stay scrollable and zoomable, so only sideways swipes
 		// belong to the card. Used on the info page.
 		embedded = false,
+		// How far the print lies askew, in degrees. Leave it straight where a photo is judged.
+		turn = 0,
 		exitStatus,
 		returnedFrom,
 		onDecide,
@@ -55,6 +57,7 @@
 		// The decision about to be made by a button or key, so that the card leaves with its mark.
 		stamp?: DecisionStatus | null;
 		embedded?: boolean;
+		turn?: number;
 		exitStatus: () => DecisionStatus | null;
 		// Set while an undo brings this photo back: the decision it returns from.
 		returnedFrom?: () => DecisionStatus | null;
@@ -63,6 +66,13 @@
 		onReveal?: (progress: number) => void;
 		onZoomChange?: (zoomed: boolean) => void;
 	} = $props();
+
+	const MARK_SIDE: Record<DecisionStatus, string> = {
+		[DecisionStatus.Undecided]: '',
+		[DecisionStatus.Keep]: 'justify-items-start',
+		[DecisionStatus.Favorite]: 'justify-items-center',
+		[DecisionStatus.Delete]: 'justify-items-end'
+	};
 
 	let frame: HTMLDivElement | undefined = $state();
 	let card: HTMLDivElement | undefined = $state();
@@ -89,13 +99,6 @@
 	$effect(() => {
 		if (active && progress === 1) navigator.vibrate?.(8);
 	});
-
-	const MARK_COLOR: Record<DecisionStatus, string> = {
-		[DecisionStatus.Undecided]: '',
-		[DecisionStatus.Keep]: 'bg-keep text-success-content',
-		[DecisionStatus.Favorite]: 'bg-favorite text-warning-content',
-		[DecisionStatus.Delete]: 'bg-discard text-error-content'
-	};
 
 	function fromCentre(clientX: number, clientY: number): Point {
 		const rect = frame!.getBoundingClientRect();
@@ -254,73 +257,87 @@
 >
 	<div
 		bind:this={card}
-		class="photo relative overflow-hidden rounded-box bg-base-300"
+		class="photo relative"
 		class:settling={!touching}
 		style:--ratio={ratio}
+		style:--uncovered={active ? 1 : depth === 1 ? reveal : 0}
 		style:transform={active
-			? `translate3d(${zoom.x + drag.x}px, ${zoom.y + drag.y}px, 0) rotate(${drag.x / 24}deg) scale(${zoom.scale})`
-			: `scale(${0.94 + reveal * 0.06})`}
-		style:opacity={active ? 1 : depth === 1 ? reveal : 0}
+			? `translate3d(${zoom.x + drag.x}px, ${zoom.y + drag.y}px, 0) rotate(${turn + drag.x / 24}deg) scale(${zoom.scale})`
+			: `rotate(${turn * reveal + (depth === 1 ? 2.4 : -2.8) * (1 - reveal)}deg)`}
 	>
-		<img
-			src={placeholder}
-			alt=""
-			class="absolute inset-0 size-full scale-110 object-cover blur-lg"
-			draggable="false"
-		/>
-		{#if failed}
-			<div
-				class="absolute inset-0 grid place-content-center justify-items-center gap-3 bg-base-300"
-			>
-				<p>This photo didn't load.</p>
-				<button type="button" class="btn btn-primary" onclick={onRetry}>
-					<RefreshCw class="size-4" /> Try again
-				</button>
-			</div>
-		{:else}
+		<div class="picture absolute inset-0 overflow-hidden">
 			<img
-				{src}
-				alt={photo.displayName}
-				class="absolute inset-0 size-full object-cover transition-opacity duration-200"
-				style:opacity={ready ? 1 : 0}
+				src={placeholder}
+				alt=""
+				class="absolute inset-0 size-full scale-110 object-cover blur-lg"
 				draggable="false"
 			/>
-		{/if}
+			{#if failed}
+				<div
+					class="absolute inset-0 grid place-content-center justify-items-center gap-3 bg-base-300"
+				>
+					<p>This photo didn't load.</p>
+					<button type="button" class="btn btn-primary" onclick={onRetry}>
+						<RefreshCw class="size-4" /> Try again
+					</button>
+				</div>
+			{:else}
+				<img
+					{src}
+					alt={photo.displayName}
+					class="absolute inset-0 size-full object-cover transition-opacity duration-200"
+					style:opacity={ready ? 1 : 0}
+					draggable="false"
+				/>
+			{/if}
+		</div>
 
 		{#if active && shownMark && markStrength > 0}
-			<div class="pointer-events-none absolute inset-0 grid place-items-center">
-				<span
-					class="grid size-24 place-items-center rounded-full {MARK_COLOR[shownMark]}"
-					class:shadow-lg={markStrength === 1}
-					style:opacity={markStrength === 1 ? 1 : markStrength * 0.7}
-					style:transform="scale({markStrength === 1 ? 1 : 0.55 + markStrength * 0.3})"
-				>
-					<Mark status={shownMark} filled class="size-12" />
-					<span class="sr-only">{DECISION_WORDS[shownMark].action}</span>
-				</span>
+			<!-- On the side that is still on the screen while the photo is pulled away. -->
+			<div class="pointer-events-none absolute inset-[5%] grid items-center {MARK_SIDE[shownMark]}">
+				<!-- The stroke is finished at the point where letting go starts to count. -->
+				<WaxMark
+					status={shownMark}
+					progress={markStrength}
+					textured
+					class="size-[66%] transition-[scale] duration-150 {markStrength === 1 ? 'scale-108' : ''}"
+				/>
+				<span class="sr-only">{DECISION_WORDS[shownMark].action}</span>
 			</div>
 		{/if}
 	</div>
 </div>
 
 <style>
+	/* The padding is the white edge of the print, which lies around the photo and not on it. */
 	.frame {
 		container-type: size;
+		--edge: 0.4375rem;
+		padding: var(--edge);
 	}
 	/* The largest size with the photo's proportions that fits, without measuring anything. */
 	.photo {
 		width: min(100cqw, 100cqh * var(--ratio));
 		aspect-ratio: var(--ratio);
 		will-change: transform;
+		border-radius: 1px;
+		--paper: color-mix(in oklab, #fff calc(var(--uncovered) * 100%), var(--covered-paper, #3b4b54));
+		background: var(--paper);
+		box-shadow:
+			0 0 0 var(--edge) var(--paper),
+			0 0.25rem 1.25rem var(--edge) rgb(10 18 22 / 0.3);
+	}
+	/* The next prints of the stack show only their paper, so that nothing distracts from the photo
+	   on top. Pulling that away uncovers them. */
+	.picture {
+		opacity: var(--uncovered);
 	}
 	.settling {
-		transition:
-			transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
-			opacity 160ms linear;
+		transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.settling {
-			transition: opacity 120ms linear;
+			transition: none;
 		}
 	}
 </style>

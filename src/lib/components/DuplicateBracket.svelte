@@ -155,7 +155,7 @@
 		{@const ratio = left.width / Math.max(left.height, 1)}
 		<div class="frame absolute inset-0 grid place-items-center">
 			{#key left.id}
-				<div class="fit" style:--ratio={ratio}>
+				<div class="fit print" style:--ratio={ratio}>
 					<CompareSlider left={side(left)} right={side(right)} {ratio} bind:position />
 				</div>
 			{/key}
@@ -200,6 +200,7 @@
 		container-type: size;
 	}
 	.fit {
-		width: min(100cqw, 100cqh * var(--ratio));
+		--edge: 0.4375rem;
+		width: min(100cqw, (100cqh - 2 * var(--edge)) * var(--ratio) + 2 * var(--edge));
 	}
 </style>

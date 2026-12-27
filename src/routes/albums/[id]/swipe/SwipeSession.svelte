@@ -4,6 +4,7 @@
 	import { Undo2 } from '@lucide/svelte';
 	import DecisionButtons from '#lib/components/DecisionButtons.svelte';
 	import DuplicateBracket from '#lib/components/DuplicateBracket.svelte';
+	import PrintPile from '#lib/components/PrintPile.svelte';
 	import SortProgress from '#lib/components/SortProgress.svelte';
 	import Stage from '#lib/components/Stage.svelte';
 	import StageBar from '#lib/components/StageBar.svelte';
@@ -14,6 +15,7 @@
 	import { PrefetchQueue } from '#lib/prefetchQueue.js';
 	import { SwipeDeck } from '#lib/swipeDeck.svelte.js';
 	import { DecisionStatus } from '#lib/types.js';
+	import { clamp } from '#lib/utils.js';
 	import SessionSummary from './SessionSummary.svelte';
 	import type { PageData } from './$types';
 
@@ -114,6 +116,18 @@
 		...addCounts(sortedBefore, deck.counts),
 		undecided: queue.length + similar.length - deck.session.size
 	});
+
+	let prints = $derived(
+		[...deck.session.values()].map(({ photo, status }) => ({
+			id: photo.id,
+			src: photoUrl(photo, 'thumbnail'),
+			ratio: clamp(photo.width / Math.max(photo.height, 1), 0.6, 1.8),
+			status
+		}))
+	);
+	let discarded = $derived(prints.filter(({ status }) => status === DecisionStatus.Delete));
+	let kept = $derived(prints.filter(({ status }) => status !== DecisionStatus.Delete));
+	let keptCount = $derived(albumCounts.keep + albumCounts.favorite);
 </script>
 
 <svelte:window {onkeydown} ononline={() => deck.saveState === 'failed' && deck.retrySaving()} />
@@ -128,7 +142,7 @@
 	{#if deck.saveState !== 'saved'}
 		<p
 			role="status"
-			class="mx-auto mt-2 flex w-fit items-center gap-3 rounded-field bg-base-300 px-4 py-2 text-sm"
+			class="mx-auto mt-2 flex w-fit items-center gap-3 rounded-field bg-white px-4 py-2 text-sm font-semibold text-ink"
 		>
 			{#if deck.saveState === 'retrying'}
 				<span class="loading loading-xs loading-spinner"></span>
@@ -163,27 +177,42 @@
 			{@render saveWarning()}
 		{/snippet}
 
-		{#each deck.queue.slice(0, 3) as photo, i (photo.id)}
-			<SwipeCard
-				{photo}
-				src={photoUrl(photo, 'preview')}
-				placeholder={photoUrl(photo, 'thumbnail')}
-				ready={prefetch.isReady(photo.id)}
-				failed={prefetch.hasFailed(photo.id)}
-				depth={i}
-				{reveal}
-				stamp={i === 0 ? stamp : null}
-				exitStatus={() => deck.statusOf(photo.id)}
-				returnedFrom={() => deck.returnedFrom(photo.id)}
-				onDecide={decide}
-				onRetry={() => prefetch.retry({ id: photo.id, url: photoUrl(photo, 'preview') })}
-				onReveal={(progress) => (reveal = progress)}
-				onZoomChange={(value) => (zoomed = value)}
-			/>
-		{/each}
+		<!-- With enough room, the sorted prints pile up on both sides, where swiping sends them. -->
+		<div
+			class="absolute top-1/2 left-6 hidden -translate-y-1/2 transition-opacity lg:block"
+			class:opacity-0={zoomed}
+		>
+			<PrintPile prints={discarded} label="discarded" count={albumCounts.delete} class="size-34" />
+		</div>
+		<div
+			class="absolute top-1/2 right-6 hidden -translate-y-1/2 transition-opacity lg:block"
+			class:opacity-0={zoomed}
+		>
+			<PrintPile prints={kept} label="kept" count={keptCount} class="size-34" />
+		</div>
+		<div class="absolute inset-0 lg:inset-x-48">
+			{#each deck.queue.slice(0, 3) as photo, i (photo.id)}
+				<SwipeCard
+					{photo}
+					src={photoUrl(photo, 'preview')}
+					placeholder={photoUrl(photo, 'thumbnail')}
+					ready={prefetch.isReady(photo.id)}
+					failed={prefetch.hasFailed(photo.id)}
+					depth={i}
+					{reveal}
+					stamp={i === 0 ? stamp : null}
+					exitStatus={() => deck.statusOf(photo.id)}
+					returnedFrom={() => deck.returnedFrom(photo.id)}
+					onDecide={decide}
+					onRetry={() => prefetch.retry({ id: photo.id, url: photoUrl(photo, 'preview') })}
+					onReveal={(progress) => (reveal = progress)}
+					onZoomChange={(value) => (zoomed = value)}
+				/>
+			{/each}
+		</div>
 		{#if showHint && !zoomed}
 			<p
-				class="pointer-events-none absolute inset-x-0 bottom-4 z-20 mx-auto w-fit rounded-full bg-black/75 px-4 py-2 text-center text-sm font-medium text-white"
+				class="pointer-events-none absolute inset-x-0 bottom-5 z-20 mx-auto w-fit rounded-full bg-ink px-4 py-2 text-center text-sm font-semibold text-white sm:text-base"
 			>
 				Swipe left, right or up. Tap twice to zoom.
 			</p>
@@ -193,7 +222,7 @@
 			<!-- Next to the decisions, not between them: undoing should never be a slip of the thumb. -->
 			<button
 				type="button"
-				class="flex touch-manipulation flex-col items-center gap-1.5 text-xs font-semibold transition-opacity disabled:opacity-30"
+				class="flex touch-manipulation flex-col items-center gap-1.5 text-xs font-semibold transition-opacity disabled:opacity-45"
 				disabled={!deck.canUndo}
 				onclick={undo}
 			>
@@ -203,15 +232,13 @@
 				Undo
 			</button>
 			<DecisionButtons onDecide={press} keys />
-			<span aria-hidden="true" class="size-12 max-[22rem]:hidden landscape:hidden"></span>
+			<div class="w-12 max-[22rem]:hidden sideways:hidden">
+				<div class="lg:invisible">
+					<PrintPile prints={kept} label="kept" count={keptCount} class="size-12" />
+				</div>
+			</div>
 		{/snippet}
 	</Stage>
 {:else}
-	<Stage>
-		{#snippet top()}
-			<StageBar {album}><span class="font-semibold">{album.name}</span></StageBar>
-			{@render saveWarning()}
-		{/snippet}
-		<SessionSummary {data} {deck} counts={albumCounts} onUndo={undo} />
-	</Stage>
+	<SessionSummary {data} {deck} counts={albumCounts} onUndo={undo} notice={saveWarning} />
 {/if}
