@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { getAlbumByInviteToken, getAlbumRole, listMembers } from '#lib/server/albums.js';
+import { albumTone } from '#lib/tones.js';
 import type { PageServerLoad } from './$types';
 
 // Also for visitors who are not signed in: they should see who invites them to what before being
@@ -13,6 +14,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	return {
 		// The id only matters to members. Everyone else gets it by joining.
 		albumId: existingRole ? album.id : null,
+		tone: albumTone(album.id),
 		albumName: album.name,
 		ownerName: owner.name,
 		inviteRole: album.inviteRole,

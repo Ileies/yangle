@@ -3,7 +3,9 @@
 	import { enhance } from '$app/forms';
 	import { LogIn } from '@lucide/svelte';
 	import FormPage from '#lib/components/FormPage.svelte';
+	import MagpieWithPrint from '#lib/components/MagpieWithPrint.svelte';
 	import { LOGIN_CODE_LENGTH, MAGIC_LINK_RESEND_COOLDOWN_MS } from '#lib/constants.js';
+	import surf from '#lib/demo/surf.webp';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -52,13 +54,15 @@
 {/snippet}
 
 <FormPage title="Sign in" newTab={waitingForCode}>
+	{#snippet picture()}
+		<MagpieWithPrint src={surf} class="-mt-6 ml-auto w-44 lg:mx-auto lg:w-full lg:max-w-lg" />
+	{/snippet}
 	{#if waitingForCode && form?.sent}
 		<div class="flex flex-col gap-3">
-			<h1 class="page-title">Check your email</h1>
-			<p class="muted leading-relaxed">
-				We sent a code to <strong class="font-semibold break-all text-base-content"
-					>{form.email}</strong
-				>. Enter it here, or open the link in the email. Both work for 15 minutes.
+			<h1 class="page-title">Check your email.</h1>
+			<p class="text-lg leading-relaxed">
+				We sent a code to <strong class="font-semibold break-all">{form.email}</strong>. Enter it
+				here, or open the link in the email. Both work for 15 minutes.
 			</p>
 		</div>
 
@@ -93,13 +97,12 @@
 				readonly={checking}
 				aria-invalid={form.codeError ? 'true' : undefined}
 				aria-describedby={form.codeError ? 'code-error' : undefined}
-				class="input h-16 w-full text-center text-3xl font-semibold tracking-[0.35em]"
-				class:input-error={form.codeError}
+				class="input h-18 w-full text-center text-3xl font-semibold tracking-[0.35em]"
 			/>
 			{#if form.codeError}
-				<p id="code-error" role="alert" class="text-error">{form.codeError}</p>
+				<p id="code-error" role="alert" class="font-semibold">{form.codeError}</p>
 			{/if}
-			<button type="submit" class="btn w-full btn-primary" disabled={checking}>
+			<button type="submit" class="btn w-full btn-lg btn-primary" disabled={checking}>
 				{#if checking}<span class="loading loading-sm loading-spinner"></span>{/if}
 				Sign in
 			</button>
@@ -140,11 +143,11 @@
 	{:else}
 		<div class="flex flex-col gap-3">
 			<h1 class="page-title">
-				{data.joining ? 'Sign in to join the album' : 'Sign in or create an account'}
+				{data.joining ? 'Sign in to join the album.' : 'Sign in with your email address.'}
 			</h1>
-			<p class="muted leading-relaxed">
-				Enter your email address and we send you a code. If you are new here, that creates your
-				account. There is no password.
+			<p class="text-lg leading-relaxed">
+				You get a code by email, and there is no password. If you are new here, that creates your
+				account.
 			</p>
 		</div>
 
@@ -176,24 +179,21 @@
 				required
 				value={form?.email ?? ''}
 				aria-describedby={(form?.error ?? data.error) ? 'email-error' : undefined}
-				class="input h-13 w-full"
+				class="input h-14 w-full text-lg"
 			/>
 			{#if form?.error ?? data.error}
-				<p id="email-error" role="alert" class="text-error">{form?.error ?? data.error}</p>
+				<p id="email-error" role="alert" class="font-semibold">{form?.error ?? data.error}</p>
 			{/if}
-			{@render sendEnhanced('Send me a code', 'btn btn-primary w-full', false)}
+			{@render sendEnhanced('Send me a code', 'btn btn-primary btn-lg w-full', false)}
 		</form>
 
 		{#if data.rizinosEnabled}
-			<div class="flex flex-col gap-5">
-				<div class="divider muted my-0 text-sm">or</div>
-				<form method="POST" action="?/rizinos">
-					<input type="hidden" name="redirectTo" value={redirectTo} />
-					<button type="submit" class="btn w-full btn-secondary">
-						<LogIn class="size-4" /> Login with RizinOS
-					</button>
-				</form>
-			</div>
+			<form method="POST" action="?/rizinos">
+				<input type="hidden" name="redirectTo" value={redirectTo} />
+				<button type="submit" class="btn w-full btn-lg btn-secondary">
+					<LogIn class="size-5" /> Login with RizinOS
+				</button>
+			</form>
 		{/if}
 	{/if}
 </FormPage>
