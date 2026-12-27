@@ -2,29 +2,9 @@ export function clamp(value: number, min: number, max: number): number {
 	return Math.min(max, Math.max(min, value));
 }
 
-// `left`/`top`/`width` are all percentages of the *container* (not the photo itself,
-// unlike a CSS transform: translate() percentage) - so slots can be sized and spread to
-// cover most of the card, instead of leaving a wide grey margin or just a thin sliver of
-// each back photo peeking out from behind the one in front.
-export type PhotoStackPlacement = { rotate: number; left: number; top: number; width: number };
-
-// Fixed per-slot placement for a 1-3 photo "spread on a table" cover stack, back photo
-// first (most rotated/smallest) through front photo last (flattest/largest/on top).
-const PHOTO_STACK_PLACEMENTS: Record<number, PhotoStackPlacement[]> = {
-	1: [{ rotate: 0, left: 50, top: 50, width: 92 }],
-	2: [
-		{ rotate: -8, left: 37, top: 61, width: 62 },
-		{ rotate: 6, left: 63, top: 40, width: 68 }
-	],
-	3: [
-		{ rotate: -12, left: 31, top: 65, width: 54 },
-		{ rotate: 11, left: 67, top: 33, width: 58 },
-		{ rotate: -3, left: 50, top: 50, width: 64 }
-	]
-};
-
-export function photoStackPlacements(count: number): PhotoStackPlacement[] {
-	return PHOTO_STACK_PLACEMENTS[clamp(count, 1, 3)] ?? [];
+// "1 photo", "12 photos"
+export function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
+	return `${count.toLocaleString('en')} ${count === 1 ? singular : pluralForm}`;
 }
 
 export function formatBytes(bytes: number): string {

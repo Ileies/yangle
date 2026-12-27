@@ -1,6 +1,11 @@
 import { error } from '@sveltejs/kit';
 import { z } from 'zod';
-import { addOrUpdateShare, removeShare, requireAlbumAccess } from '#lib/server/albums.js';
+import {
+	addOrUpdateShare,
+	removeShare,
+	requireAlbumAccess,
+	updateShareRole
+} from '#lib/server/albums.js';
 import { parseJsonBody } from '#lib/server/jsonBody.js';
 import { sendAlbumShareEmail } from '#lib/server/mail.js';
 import { AlbumRole } from '#lib/types.js';
@@ -22,11 +27,31 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const albumId = Number(params.id);
 	const album = await requireOwner(albumId, locals.user.email);
 
-	const { email, role } = await parseJsonBody(request, shareSchema, 'Invalid email or role');
-	if (email === locals.user.email) error(400, 'You already own this album');
+	const { email, role } = await parseJsonBody(
+		request,
+		shareSchema,
+		'This is not a valid email address.'
+	);
+	if (email === locals.user.email)
+		error(400, 'This is your own address. You already own the album.');
 
 	await addOrUpdateShare(albumId, email, role);
-	await sendAlbumShareEmail(email, album.name, locals.user.displayName).catch(() => {});
+	// The person has access either way. The owner has to know if they were not told about it.
+	const emailed = await sendAlbumShareEmail(email, album, locals.user.displayName).then(
+		() => true,
+		() => false
+	);
+
+	return Response.json({ emailed });
+};
+
+export const PATCH: RequestHandler = async ({ params, request, locals }) => {
+	if (!locals.user) error(401, 'Not signed in');
+	const albumId = Number(params.id);
+	await requireOwner(albumId, locals.user.email);
+
+	const { email, role } = await parseJsonBody(request, shareSchema, 'Invalid email or role');
+	if (!(await updateShareRole(albumId, email, role))) error(404, 'Not a member of this album');
 
 	return Response.json({ ok: true });
 };

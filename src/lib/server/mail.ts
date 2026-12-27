@@ -11,6 +11,25 @@ const transporter = SMTP_HOST
 		})
 	: null;
 
+// Album and display names are free text, so they must not reach an email as markup.
+function escapeHtml(text: string): string {
+	return text
+		.replaceAll('&', '&amp;')
+		.replaceAll('<', '&lt;')
+		.replaceAll('>', '&gt;')
+		.replaceAll('"', '&quot;');
+}
+
+// Inline styles and no images: the look has to survive every mail client, and loading anything
+// from the server would tell it when the email was opened.
+function layout(content: string): string {
+	return `<div style="font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#1b1f26;max-width:30em">${content}</div>`;
+}
+
+function button(href: string, label: string): string {
+	return `<p style="margin:24px 0"><a href="${href}" style="display:inline-block;background:#1b1f26;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:12px">${label}</a></p>`;
+}
+
 export async function sendMagicLinkEmail(
 	email: string,
 	token: string,
@@ -28,32 +47,36 @@ export async function sendMagicLinkEmail(
 		from: SMTP_FROM,
 		to: email,
 		subject: `Your Yangle login code: ${code}`,
-		text: `Sign in to Yangle: ${link}\n\nOr, on another device, enter this code: ${code}\n\nThe link and code expire in 15 minutes and work once.`,
-		html: `<p><a href="${link}">Sign in to Yangle</a></p><p>Or, on another device, enter this code:</p><p style="font-size:2em;font-weight:bold;letter-spacing:0.2em;font-family:monospace">${code}</p><p>The link and code expire in 15 minutes and work once.</p>`
+		text: `Sign in to Yangle: ${link}\n\nOr enter this code where you asked for it: ${code}\n\nThe link and the code work once and expire in 15 minutes. If you didn't ask for them, you can ignore this email.`,
+		html: layout(
+			`<p>Enter this code where you asked for it:</p><p style="margin:16px 0;font-size:32px;font-weight:700;letter-spacing:0.18em">${code}</p><p>Or sign in on this device:</p>${button(link, 'Sign in to Yangle')}<p style="color:#5c6470;font-size:14px">The link and the code work once and expire in 15 minutes. If you didn't ask for them, you can ignore this email.</p>`
+		)
 	});
 }
 
-// Notifies someone they've been given (email-based) access to an album - just a heads-up with
-// a link to sign in, not itself the access grant (the `album_shares` row is already written by
-// the time this is called; the recipient's magic link will land them straight on the album via
-// its `redirectTo`, whether or not they've ever signed in before).
+// Notifies someone they've been given (email-based) access to an album - just a heads-up, not
+// itself the access grant (the `album_shares` row is already written by the time this is called).
+// The link leads to the album, through the sign-in if necessary.
 export async function sendAlbumShareEmail(
 	email: string,
-	albumName: string,
+	album: { id: number; name: string },
 	inviterName: string
 ): Promise<void> {
-	const link = `${appOrigin}/login`;
+	const link = `${appOrigin}/albums/${album.id}`;
+	const about = `${appOrigin}/about`;
 
 	if (!transporter) {
-		console.log(`[mail] "${albumName}" shared with ${email} by ${inviterName}: ${link}`);
+		console.log(`[mail] "${album.name}" shared with ${email} by ${inviterName}: ${link}`);
 		return;
 	}
 
 	await transporter.sendMail({
 		from: SMTP_FROM,
 		to: email,
-		subject: `${inviterName} shared "${albumName}" with you on Yangle`,
-		text: `${inviterName} shared the album "${albumName}" with you on Yangle.\n\nSign in to view it: ${link}`,
-		html: `<p>${inviterName} shared the album "${albumName}" with you on Yangle.</p><p><a href="${link}">Sign in to view it</a></p>`
+		subject: `${inviterName} shared "${album.name}" with you on Yangle`,
+		text: `${inviterName} shared the photo album "${album.name}" with you and would like you to help sort it.\n\nOpen the album: ${link}\nYou sign in with this email address. There is no password.\n\nWhat Yangle is and what happens to your data: ${about}`,
+		html: layout(
+			`<p><strong>${escapeHtml(inviterName)}</strong> shared the photo album <strong>${escapeHtml(album.name)}</strong> with you and would like you to help sort it.</p>${button(link, 'Open the album')}<p>You sign in with this email address. There is no password.</p><p style="color:#5c6470;font-size:14px">Never heard of Yangle? <a href="${about}" style="color:#5c6470">What it is and what happens to your data</a>.</p>`
+		)
 	});
 }

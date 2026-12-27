@@ -6,8 +6,8 @@ import { DecisionStatus } from '#lib/types.js';
 export type DecisionInput = { photoId: number; status: DecisionStatus };
 
 // Upsert on (photoId, email) - a decision is never inserted-then-appended, always the current
-// status for that person on that photo. This is what makes both in-deck undo (3.6) and the
-// durable review-list undo (Section 4) just callers of the same write path.
+// status for that person on that photo. This is what makes undo in the deck and changing a decision
+// on the album page just callers of the same write path.
 export async function applyDecisions(email: string, inputs: DecisionInput[]): Promise<void> {
 	if (inputs.length === 0) return;
 	await db

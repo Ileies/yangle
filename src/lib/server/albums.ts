@@ -1,11 +1,11 @@
 import { db } from './db';
-import { albums, albumShares, photos, users } from './db/schema';
-import { and, eq, inArray } from 'drizzle-orm';
+import { albums, albumShares, decisions, photos, users } from './db/schema';
+import { and, count, eq, inArray, max, ne, or } from 'drizzle-orm';
 import { error } from '@sveltejs/kit';
 import { deleteFilesOf } from './photos';
 import { randomToken } from '#lib/utils.js';
-import { AlbumRole, DecisionMode, ResolveMode } from '#lib/types.js';
-import type { Album, AlbumShare, AlbumWithCover } from '#lib/types.js';
+import { AlbumRole, DecisionMode, DecisionStatus, ResolveMode } from '#lib/types.js';
+import type { Album, AlbumMember, AlbumShare, AlbumSummary, PhotoUrlRef } from '#lib/types.js';
 
 const COVER_PHOTOS_PER_ALBUM = 3;
 
@@ -22,51 +22,102 @@ function spreadSample<T>(items: T[], count: number): T[] {
 	return picked;
 }
 
-// Up to 3 photos per album, spread across its upload timeline, used for the "spread on a
-// table" cover stack wherever albums are listed as cards. Returns a Map so callers can
-// look up by album id in O(1).
-async function coverPhotosFor(
-	albumIds: number[]
-): Promise<Map<number, { id: number; contentHash: string }[]>> {
+// Up to 3 photos per album, spread across its upload timeline, for the album cards.
+async function coverPhotosFor(albumIds: number[]): Promise<Map<number, PhotoUrlRef[]>> {
 	if (albumIds.length === 0) return new Map();
 	const rows = await db.query.photos.findMany({
 		where: inArray(photos.albumId, albumIds),
+		columns: { id: true, albumId: true, contentHash: true },
 		orderBy: (photo, { asc }) => asc(photo.uploadedAt)
 	});
-	const byAlbum = new Map<number, { id: number; contentHash: string }[]>();
-	for (const row of rows) {
-		const albumPhotos = byAlbum.get(row.albumId) ?? [];
-		albumPhotos.push({ id: row.id, contentHash: row.contentHash });
-		byAlbum.set(row.albumId, albumPhotos);
-	}
-	const covers = new Map<number, { id: number; contentHash: string }[]>();
+	const byAlbum = Map.groupBy(rows, (row) => row.albumId);
+	const covers = new Map<number, PhotoUrlRef[]>();
 	for (const [albumId, albumPhotos] of byAlbum) {
-		covers.set(albumId, spreadSample(albumPhotos, COVER_PHOTOS_PER_ALBUM));
+		covers.set(
+			albumId,
+			spreadSample(albumPhotos, COVER_PHOTOS_PER_ALBUM).map(({ id, contentHash }) => ({
+				id,
+				contentHash
+			}))
+		);
 	}
 	return covers;
 }
 
-// Albums owned by, and albums shared with, this user - the two lists used everywhere
-// an account needs to see "your albums" (profile, /albums).
-export async function listAlbumsFor(
-	email: string
-): Promise<{ owned: AlbumWithCover[]; shared: AlbumWithCover[] }> {
-	const shares = await db.query.albumShares.findMany({ where: eq(albumShares.email, email) });
-	const sharedAlbumIds = shares.map((share) => share.albumId);
+function emptyCounts(): AlbumSummary['counts'] {
+	return {
+		[DecisionStatus.Undecided]: 0,
+		[DecisionStatus.Keep]: 0,
+		[DecisionStatus.Favorite]: 0,
+		[DecisionStatus.Delete]: 0
+	};
+}
 
-	const [owned, shared] = await Promise.all([
-		db.query.albums.findMany({ where: eq(albums.ownerEmail, email) }),
-		sharedAlbumIds.length
-			? db.query.albums.findMany({ where: inArray(albums.id, sharedAlbumIds) })
-			: Promise.resolve([])
+// Every album this user owns or was invited to, the one with the latest photos first.
+export async function listAlbumsFor(email: string): Promise<AlbumSummary[]> {
+	const shares = await db.query.albumShares.findMany({ where: eq(albumShares.email, email) });
+
+	const rows = await db
+		.select({
+			id: albums.id,
+			name: albums.name,
+			ownerEmail: albums.ownerEmail,
+			ownerName: users.displayName,
+			createdAt: albums.createdAt
+		})
+		.from(albums)
+		.innerJoin(users, eq(users.email, albums.ownerEmail))
+		.where(
+			or(
+				eq(albums.ownerEmail, email),
+				inArray(
+					albums.id,
+					shares.map((share) => share.albumId)
+				)
+			)
+		);
+	const albumIds = rows.map((row) => row.id);
+
+	const [covers, statusRows, uploadRows, shareRows] = await Promise.all([
+		coverPhotosFor(albumIds),
+		db
+			.select({ albumId: photos.albumId, status: decisions.status, photos: count() })
+			.from(photos)
+			.leftJoin(decisions, and(eq(decisions.photoId, photos.id), eq(decisions.email, email)))
+			.where(inArray(photos.albumId, albumIds))
+			.groupBy(photos.albumId, decisions.status),
+		db
+			.select({ albumId: photos.albumId, latest: max(photos.uploadedAt) })
+			.from(photos)
+			.where(inArray(photos.albumId, albumIds))
+			.groupBy(photos.albumId),
+		db
+			.select({ albumId: albumShares.albumId, members: count() })
+			.from(albumShares)
+			.where(inArray(albumShares.albumId, albumIds))
+			.groupBy(albumShares.albumId)
 	]);
 
-	const covers = await coverPhotosFor([...owned, ...shared].map((album) => album.id));
-	const withCover = (album: (typeof owned)[number]): AlbumWithCover => ({
-		...album,
-		coverPhotos: covers.get(album.id) ?? []
-	});
-	return { owned: owned.map(withCover), shared: shared.map(withCover) };
+	const latestUpload = new Map(uploadRows.map((row) => [row.albumId, row.latest ?? 0]));
+	const members = new Map(shareRows.map((row) => [row.albumId, row.members]));
+	const counts = new Map(albumIds.map((id) => [id, emptyCounts()]));
+	for (const row of statusRows) {
+		// No row in `decisions` yet means the same as `undecided`.
+		counts.get(row.albumId)![row.status ?? DecisionStatus.Undecided] += row.photos;
+	}
+
+	const lastActivity = (row: (typeof rows)[number]) =>
+		Math.max(latestUpload.get(row.id) ?? 0, row.createdAt);
+	return rows
+		.sort((a, b) => lastActivity(b) - lastActivity(a))
+		.map((row) => ({
+			id: row.id,
+			name: row.name,
+			ownerName: row.ownerEmail === email ? null : row.ownerName,
+			people: 1 + (members.get(row.id) ?? 0),
+			counts: counts.get(row.id)!,
+			coverPhotos: covers.get(row.id) ?? []
+		}));
 }
 
 // The owner always has full (contributor-equivalent) rights, even without an albumShares row.
@@ -112,6 +163,10 @@ export async function createAlbum(ownerEmail: string, name: string): Promise<Alb
 	return album;
 }
 
+export async function renameAlbum(albumId: number, name: string): Promise<void> {
+	await db.update(albums).set({ name }).where(eq(albums.id, albumId));
+}
+
 export async function listShares(albumId: number): Promise<AlbumShare[]> {
 	return db.query.albumShares.findMany({ where: eq(albumShares.albumId, albumId) });
 }
@@ -123,6 +178,55 @@ export async function listParticipants(albumId: number): Promise<string[]> {
 	if (!album) return [];
 	const shares = await listShares(albumId);
 	return [album.ownerEmail, ...shares.map((share) => share.email)];
+}
+
+// The owner first, then everyone else in the order they were invited.
+export async function listMembers(album: Pick<Album, 'id' | 'ownerEmail'>): Promise<AlbumMember[]> {
+	const [owner, invited] = await Promise.all([
+		db.query.users.findFirst({ where: eq(users.email, album.ownerEmail) }),
+		db
+			.select({ email: albumShares.email, name: users.displayName, role: albumShares.role })
+			.from(albumShares)
+			.innerJoin(users, eq(users.email, albumShares.email))
+			.where(eq(albumShares.albumId, album.id))
+			.orderBy(albumShares.invitedAt)
+	]);
+	return [
+		{ email: album.ownerEmail, name: owner?.displayName ?? '', role: AlbumRole.Owner },
+		...invited
+	];
+}
+
+// How many photos of the album each of these members still has to sort.
+export async function unsortedPerMember(
+	albumId: number,
+	members: AlbumMember[]
+): Promise<Map<string, number>> {
+	const [[album], sorted] = await Promise.all([
+		db.select({ photos: count() }).from(photos).where(eq(photos.albumId, albumId)),
+		db
+			.select({ email: decisions.email, photos: count() })
+			.from(decisions)
+			.innerJoin(photos, eq(photos.id, decisions.photoId))
+			.where(and(eq(photos.albumId, albumId), ne(decisions.status, DecisionStatus.Undecided)))
+			.groupBy(decisions.email)
+	]);
+	const sortedBy = new Map(sorted.map((row) => [row.email, row.photos]));
+	return new Map(members.map(({ email }) => [email, album.photos - (sortedBy.get(email) ?? 0)]));
+}
+
+// Changes what an existing member may do. Unlike `addOrUpdateShare` it never adds anyone.
+export async function updateShareRole(
+	albumId: number,
+	email: string,
+	role: AlbumRole
+): Promise<boolean> {
+	const updated = await db
+		.update(albumShares)
+		.set({ role })
+		.where(and(eq(albumShares.albumId, albumId), eq(albumShares.email, email)))
+		.returning({ id: albumShares.id });
+	return updated.length > 0;
 }
 
 // Upsert - inviting someone already shared with just changes their role, it doesn't create a

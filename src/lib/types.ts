@@ -57,14 +57,43 @@ export type AlbumShare = {
 	invitedAt: number;
 };
 
-// Album plus its earliest-uploaded photos (up to 3), used wherever albums are listed as
-// cards (profile, /albums) - a "spread on a table" stack. Empty for albums with no photos.
 export type PhotoUrlRef = { id: number; contentHash: string };
 
-export type AlbumWithCover = Album & { coverPhotos: PhotoUrlRef[] };
+// An album as a card on /albums: what it looks like and how far this user got with it.
+export type AlbumSummary = {
+	id: number;
+	name: string;
+	// Null for the user's own albums.
+	ownerName: string | null;
+	people: number;
+	counts: Record<DecisionStatus, number>;
+	coverPhotos: PhotoUrlRef[];
+};
 
-// Lean wire payload for the swipe deck (see TODO.md 3.0) - never the full DB row shape, kept
-// small since an album's whole undecided queue ships down in one `load` call.
+// Someone with access to an album. The address is only for the owner's eyes, see the settings.
+export type AlbumMember = {
+	email: string;
+	name: string;
+	role: AlbumRole;
+};
+
+// A photo as the album page and the viewer need it, without file paths or email addresses.
+export type AlbumPhoto = {
+	id: number;
+	contentHash: string;
+	displayName: string;
+	width: number;
+	height: number;
+	fileSize: number;
+	takenAt: number | null;
+	uploadedAt: number;
+	uploaderName: string;
+	latitude: number | null;
+	longitude: number | null;
+};
+
+// Lean wire payload for the swipe deck - never the full DB row shape, kept small since an
+// album's whole undecided queue ships down in one `load` call.
 export type DeckPhoto = {
 	id: number;
 	contentHash: string;
