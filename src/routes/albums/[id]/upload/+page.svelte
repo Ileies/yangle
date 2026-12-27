@@ -4,7 +4,9 @@
 	import { resolve } from '$app/paths';
 	import { ImagePlus } from '@lucide/svelte';
 	import Page from '#lib/components/Page.svelte';
+	import Wallet from '#lib/components/Wallet.svelte';
 	import { toasts } from '#lib/toasts.svelte.js';
+	import { albumTone, toneBehind } from '#lib/tones.js';
 	import { formatBytes, plural } from '#lib/utils.js';
 	import { UploadSession, type NameConflict } from '#lib/uploadSession.svelte.js';
 	import type { PageData } from './$types';
@@ -12,7 +14,13 @@
 	let { data }: { data: PageData } = $props();
 
 	let id = $derived(String(data.album.id));
+	let tone = $derived(albumTone(data.album.id));
 	const upload = untrack(() => new UploadSession(data.album.id, data.heicSupported));
+
+	// Something below the coloured area that needs attention.
+	let questions = $derived(
+		upload.problems.length > 0 || (upload.conflicts.length > 0 && !upload.busy)
+	);
 
 	let percent = $derived.by(() => {
 		if (upload.phase === 'checking') {
@@ -77,112 +85,144 @@
 	</label>
 {/snippet}
 
-<Page title="Add photos" back={{ href: resolve('/albums/[id]', { id }), label: data.album.name }}>
-	<h1 class="page-title">
-		{upload.busy ? 'Adding photos' : upload.phase === 'done' ? 'Photos added' : 'Add photos'}
-	</h1>
+{#snippet wallet()}
+	<div
+		aria-hidden="true"
+		class="w-full max-w-60 rotate-2 transition-[scale] duration-200 max-md:mx-auto md:max-w-none {questions
+			? 'max-md:hidden'
+			: ''}"
+		class:scale-108={dragDepth > 0}
+	>
+		<Wallet {tone}>
+			<span class="display line-clamp-3 text-[clamp(1rem,8cqw,1.625rem)] break-words hyphens-auto"
+				>{data.album.name}</span
+			>
+		</Wallet>
+	</div>
+{/snippet}
 
-	{#if upload.busy}
-		<section class="flex flex-col gap-4 rounded-box bg-base-200 p-5" aria-live="polite">
-			<div class="flex flex-col gap-1">
-				<p class="section-title">
-					{#if upload.phase === 'checking'}
-						Checking {plural(upload.total, 'photo')}
-					{:else if upload.phase === 'uploading'}
-						{upload.handled} of {plural(upload.total, 'photo')} uploaded
-					{:else}
-						Looking for similar photos
-					{/if}
-				</p>
-				<p class="muted">
-					{#if upload.phase === 'checking'}
-						Photos that are already in the album are not uploaded again.
-					{:else if upload.phase === 'uploading'}
-						{formatBytes(upload.sentBytes)} of {formatBytes(upload.totalBytes)}
-					{:else}
-						Almost done.
-					{/if}
-				</p>
-			</div>
-			<progress
-				class="progress w-full progress-accent"
-				aria-label="Progress"
-				value={upload.phase === 'finishing' ? undefined : percent}
-				max="100"
-			></progress>
-			<div class="flex flex-wrap items-center justify-between gap-3">
-				<p class="muted text-sm">Keep this page open until it is done.</p>
-				{#if upload.phase !== 'finishing'}
-					<button type="button" class="btn btn-ghost btn-sm" onclick={() => upload.stop()}
-						>Stop</button
-					>
-				{/if}
-			</div>
-		</section>
-	{:else if upload.phase === 'done'}
-		<section class="flex flex-col gap-5 rounded-box bg-base-200 p-5" aria-live="polite">
-			<div class="flex flex-col gap-1.5">
-				<p class="section-title">
-					{#if upload.added > 0}
-						{plural(upload.added, 'new photo')} in the album{upload.stopped
-							? ', then you stopped'
-							: ''}.
-					{:else if upload.stopped}
-						You stopped before anything was uploaded.
-					{:else}
-						Nothing new was added.
-					{/if}
-				</p>
-				{#if upload.alreadyThere > 0}
-					<p class="muted">
-						{plural(upload.alreadyThere, 'photo was', 'photos were')} there already.
-					</p>
-				{/if}
-				{#if upload.notPhotos > 0}
-					<p class="muted">{plural(upload.notPhotos, 'file is', 'files are')} not a photo.</p>
-				{/if}
-				{#if upload.similarGroups > 0}
-					<p class="muted">
-						Some photos look almost the same. You compare those first, before the swiping starts.
-					</p>
-				{/if}
-			</div>
-			<div class="flex flex-wrap gap-2">
-				{#if upload.added > 0}
-					<a href={resolve('/albums/[id]/swipe', { id })} class="btn btn-primary">Start sorting</a>
-				{/if}
-				{@render chooser('Add more', upload.added > 0 ? 'btn-secondary' : 'btn-primary')}
-				<a href={resolve('/albums/[id]', { id })} class="btn btn-ghost">Go to the album</a>
-			</div>
-		</section>
-	{:else}
-		<section
-			class="flex flex-col items-center gap-5 rounded-box border-2 border-dashed px-5 py-10 text-center sm:py-16 {dragDepth >
-			0
-				? 'border-accent bg-accent/10'
-				: 'border-base-300'}"
+<Page
+	title="Add photos"
+	tone={toneBehind(tone)}
+	fill={!questions}
+	back={{ href: resolve('/albums/[id]', { id }), label: data.album.name }}
+>
+	{#snippet head()}
+		<div
+			class="grid items-center gap-x-16 gap-y-12 {upload.busy
+				? ''
+				: 'md:grid-cols-[minmax(0,1fr)_minmax(0,21rem)]'}"
 		>
-			{@render chooser('Choose photos', 'btn-primary btn-lg')}
-			<div class="hidden flex-col items-center gap-1 pointer-fine:flex">
-				<p class="muted">or drop them anywhere on this page</p>
-				<label
-					class="link muted rounded-sm focus-within:outline-2 focus-within:outline-offset-2 hover:text-base-content"
-				>
-					Choose a whole folder
-					<input type="file" multiple webkitdirectory class="sr-only" {onchange} />
-				</label>
-			</div>
-			<p class="muted text-sm">
-				JPEG, PNG{data.heicSupported ? ', WebP and HEIC' : ' and WebP'}. The originals stay
-				unchanged.
-			</p>
-		</section>
-		<p class="muted text-sm">
-			Everyone in the album can see the photos, including the time and place saved in them.
-		</p>
-	{/if}
-
-	{#if upload.error}<p role="alert" class="text-error">{upload.error}</p>{/if}
+			{#if upload.busy}
+				<section class="flex w-full flex-col gap-6" aria-live="polite">
+					<h1 class="page-title">
+						{#if upload.phase === 'checking'}
+							Checking {plural(upload.total, 'photo')}
+						{:else if upload.phase === 'uploading'}
+							{upload.handled} of {plural(upload.total, 'photo')} uploaded
+						{:else}
+							Looking for similar photos
+						{/if}
+					</h1>
+					<progress
+						class="progress h-5 w-full rounded-xs bg-white"
+						aria-label="Progress"
+						value={upload.phase === 'finishing' ? undefined : percent}
+						max="100"
+					></progress>
+					<div class="flex flex-wrap items-center justify-between gap-3">
+						<p class="text-lg">
+							{#if upload.phase === 'checking'}
+								Photos that are already in the album are not uploaded again.
+							{:else if upload.phase === 'uploading'}
+								{formatBytes(upload.sentBytes)} of {formatBytes(upload.totalBytes)}. Keep this page
+								open until it is done.
+							{:else}
+								Almost done.
+							{/if}
+						</p>
+						{#if upload.phase !== 'finishing'}
+							<button type="button" class="btn btn-secondary" onclick={() => upload.stop()}
+								>Stop</button
+							>
+						{/if}
+					</div>
+				</section>
+			{:else if upload.phase === 'done'}
+				<section class="flex flex-col items-start gap-6" aria-live="polite">
+					<h1 class="page-title">
+						{#if upload.added > 0}
+							{plural(upload.added, 'new photo')} in the album{upload.stopped
+								? ', then you stopped'
+								: ''}.
+						{:else if upload.stopped}
+							You stopped before anything was uploaded.
+						{:else}
+							Nothing new was added.
+						{/if}
+					</h1>
+					{#if upload.alreadyThere > 0 || upload.notPhotos > 0 || upload.similarGroups > 0}
+						<div class="flex max-w-xl flex-col gap-1 text-lg">
+							{#if upload.alreadyThere > 0}
+								<p>{plural(upload.alreadyThere, 'photo was', 'photos were')} there already.</p>
+							{/if}
+							{#if upload.notPhotos > 0}
+								<p>{plural(upload.notPhotos, 'file is', 'files are')} not a photo.</p>
+							{/if}
+							{#if upload.similarGroups > 0}
+								<p>
+									Some photos look almost the same. You compare those first, before the swiping
+									starts.
+								</p>
+							{/if}
+						</div>
+					{/if}
+					<div class="flex flex-wrap gap-2.5">
+						{#if upload.added > 0}
+							<a href={resolve('/albums/[id]/swipe', { id })} class="btn btn-lg btn-primary"
+								>Start sorting</a
+							>
+						{/if}
+						{@render chooser(
+							'Add more',
+							upload.added > 0 ? 'btn-lg btn-secondary' : 'btn-lg btn-primary'
+						)}
+						<a href={resolve('/albums/[id]', { id })} class="btn btn-ghost btn-lg"
+							>Go to the album</a
+						>
+					</div>
+				</section>
+				{@render wallet()}
+			{:else}
+				<div class="flex flex-col items-start gap-6">
+					<h1 class="page-title">
+						{dragDepth > 0 ? 'Let go to add them.' : 'Which photos go in?'}
+					</h1>
+					{#if upload.error}<p role="alert" class="text-lg font-semibold">{upload.error}</p>{/if}
+					<div class="flex flex-wrap items-center gap-2.5">
+						{@render chooser('Choose photos', 'btn-primary btn-lg')}
+						<label
+							class="btn hidden btn-lg btn-secondary focus-within:outline-2 focus-within:outline-offset-2 pointer-fine:inline-flex"
+						>
+							Choose a folder
+							<input type="file" multiple webkitdirectory class="sr-only" {onchange} />
+						</label>
+					</div>
+					<div class="flex max-w-xl flex-col gap-3 leading-relaxed">
+						<p>
+							<span class="hidden pointer-fine:inline">Or drop them anywhere on this page.</span>
+							JPEG, PNG{data.heicSupported ? ', WebP and HEIC' : ' and WebP'} work, and the originals
+							stay unchanged.
+						</p>
+						<p>
+							Everyone in the album can see the photos, including the time and place saved in them.
+						</p>
+					</div>
+				</div>
+				{@render wallet()}
+			{/if}
+		</div>
+	{/snippet}
 
 	{#if upload.problems.length > 0}
 		<section class="flex flex-col gap-3">

@@ -12,7 +12,13 @@ export const load: PageServerLoad = async (event) => {
 	return {
 		album: { id: album.id, name: album.name },
 		entries: entries.map(({ photo, decision, badge }) => ({
-			photo: { id: photo.id, contentHash: photo.contentHash, displayName: photo.displayName },
+			photo: {
+				id: photo.id,
+				contentHash: photo.contentHash,
+				displayName: photo.displayName,
+				width: photo.width,
+				height: photo.height
+			},
 			fileSize: photo.fileSize,
 			hasCompatible: photo.compatOriginalPath !== null,
 			decision,

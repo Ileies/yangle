@@ -7,8 +7,10 @@
 	import { api, ApiError } from '#lib/api.js';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import Page from '#lib/components/Page.svelte';
+	import SettingsSection from '#lib/components/SettingsSection.svelte';
 	import { confirmAction } from '#lib/confirm.svelte.js';
 	import { toasts } from '#lib/toasts.svelte.js';
+	import { albumTone } from '#lib/tones.js';
 	import { AlbumRole, DecisionMode, ResolveMode, type AlbumMember } from '#lib/types.js';
 	import type { PageData } from './$types';
 
@@ -187,12 +189,18 @@
 	];
 </script>
 
-<Page title="Settings" back={{ href: resolve('/albums/[id]', { id }), label: data.album.name }}>
-	<h1 class="page-title">Sharing and settings</h1>
+<Page
+	title="Settings"
+	tone={albumTone(data.album.id)}
+	back={{ href: resolve('/albums/[id]', { id }), label: data.album.name }}
+>
+	{#snippet head()}<h1 class="page-title">Sharing and settings</h1>{/snippet}
 
-	<section class="flex flex-col gap-4" aria-labelledby="people">
-		<h2 id="people" class="section-title">People</h2>
-
+	<SettingsSection
+		id="people"
+		title="People"
+		hint="Who can add photos can also delete them from the album. Everyone can sort and download."
+	>
 		<form class="flex flex-col gap-2" onsubmit={invite}>
 			<label class="font-semibold" for="invite-email">Invite by email</label>
 			<div class="grid grid-cols-[1fr_auto] gap-2 sm:grid-cols-[1fr_auto_auto]">
@@ -210,23 +218,22 @@
 				</select>
 				<button type="submit" class="btn btn-primary" disabled={busy}>Invite</button>
 			</div>
-			<p class="muted text-sm">
-				Who can add photos can also delete them from the album. Everyone can sort and download.
-			</p>
 		</form>
 
 		{#if data.members.length > 0}
-			<ul class="flex flex-col divide-y divide-base-300 border-y border-base-300">
+			<ul class="flex flex-col divide-y divide-base-300">
 				{#each data.members as member (member.email)}
 					<li
-						class="grid grid-cols-[auto_1fr] items-center gap-3 py-3 sm:grid-cols-[auto_1fr_auto]"
+						class="grid grid-cols-[auto_1fr] items-center gap-3 py-3 lg:grid-cols-[auto_1fr_auto]"
 					>
 						<Avatar name={member.name} />
 						<div class="min-w-0">
 							<p class="truncate font-semibold">{member.name}</p>
 							<p class="muted truncate text-sm">{member.email}</p>
 						</div>
-						<div class="col-start-2 flex gap-1 sm:col-start-auto">
+						<div
+							class="col-start-2 flex gap-1 max-[22rem]:col-span-full max-[22rem]:col-start-1 lg:col-start-auto"
+						>
 							<select
 								value={member.role}
 								disabled={busy}
@@ -249,12 +256,15 @@
 				{/each}
 			</ul>
 		{/if}
-	</section>
+	</SettingsSection>
 
-	<section class="flex flex-col gap-3" aria-labelledby="link">
-		<h2 id="link" class="section-title">Invite link</h2>
+	<SettingsSection
+		id="link"
+		title="Invite link"
+		hint="For a group chat, or when you don't know the email addresses."
+	>
 		{#if inviteUrl}
-			<p class="muted">
+			<p>
 				Whoever has this link can join the album and
 				{data.album.inviteRole === AlbumRole.Contributor
 					? 'add photos'
@@ -286,9 +296,7 @@
 				>
 			</div>
 		{:else}
-			<p class="muted">
-				For a group chat, or when you don't know the email addresses. Whoever has the link can join.
-			</p>
+			<p>Whoever has the link can join. You can turn it off again at any time.</p>
 			<div class="flex flex-wrap gap-2">
 				<select bind:value={linkRole} aria-label="What they may do" class="select w-auto">
 					{#each ROLES as role (role.value)}<option value={role.value}>{role.label}</option>{/each}
@@ -298,36 +306,35 @@
 				>
 			</div>
 		{/if}
-	</section>
+	</SettingsSection>
 
-	<fieldset class="flex flex-col gap-3">
-		<legend class="section-title mb-3">How you decide</legend>
-		{#each MODES as mode (mode.value)}
-			<label
-				class="flex cursor-pointer items-start gap-3 rounded-box border border-base-300 p-4 has-checked:border-base-content"
-			>
-				<input
-					type="radio"
-					name="decisionMode"
-					class="radio mt-0.5 radio-sm"
-					value={mode.value}
-					checked={data.album.decisionMode === mode.value}
-					disabled={busy}
-					onchange={() => setMode(mode.value)}
-				/>
-				<span class="flex flex-col gap-0.5">
-					<span class="font-semibold">{mode.label}</span>
-					<span class="muted text-sm">{mode.hint}</span>
-				</span>
-			</label>
-		{/each}
-	</fieldset>
+	<SettingsSection id="mode" title="How you decide">
+		<div role="radiogroup" aria-labelledby="mode" class="flex flex-col gap-5">
+			{#each MODES as mode (mode.value)}
+				<label class="flex cursor-pointer items-start gap-3.5">
+					<input
+						type="radio"
+						name="decisionMode"
+						class="radio mt-0.5"
+						value={mode.value}
+						checked={data.album.decisionMode === mode.value}
+						disabled={busy}
+						onchange={() => setMode(mode.value)}
+					/>
+					<span class="flex flex-col gap-0.5">
+						<span class="text-lg font-semibold">{mode.label}</span>
+						<span class="muted">{mode.hint}</span>
+					</span>
+				</label>
+			{/each}
+		</div>
+	</SettingsSection>
 
-	<form class="flex flex-col gap-2" onsubmit={rename}>
-		<label class="section-title" for="album-name">Name</label>
-		<div class="flex gap-2">
+	<SettingsSection id="name" title="Name">
+		<form class="flex gap-2" onsubmit={rename}>
 			<input
 				id="album-name"
+				aria-labelledby="name"
 				type="text"
 				required
 				autocomplete="off"
@@ -339,17 +346,19 @@
 				class="btn btn-secondary"
 				disabled={busy || !name.trim() || name.trim() === data.album.name}>Save</button
 			>
-		</div>
-	</form>
+		</form>
+	</SettingsSection>
 
-	<section class="flex flex-col items-start gap-3 border-t border-base-300 pt-8">
-		<h2 class="section-title">Delete the album</h2>
-		<p class="muted">
+	<SettingsSection id="delete" title="Delete">
+		<p>
 			Removes the album with all photos and decisions, for everyone. Download what you want to keep
 			first.
 		</p>
-		<button type="button" class="btn btn-outline btn-error" disabled={busy} onclick={deleteAlbum}
-			>Delete album</button
+		<button
+			type="button"
+			class="btn self-start btn-outline btn-error"
+			disabled={busy}
+			onclick={deleteAlbum}>Delete album</button
 		>
-	</section>
+	</SettingsSection>
 </Page>
