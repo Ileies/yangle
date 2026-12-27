@@ -4,37 +4,55 @@
 	import { resolve } from '$app/paths';
 	import type { ResolvedPathname } from '$app/types';
 	import { ArrowLeft } from '@lucide/svelte';
+	import { themeColor } from '#lib/themeColor.js';
+	import type { Tone } from '#lib/tones.js';
 	import Avatar from './Avatar.svelte';
 	import Logo from './Logo.svelte';
 
-	// The frame of every page except the ones that show a single photo: a bar with the way back
-	// on the left and the profile on the right, and the content below.
+	// The frame of every page except the ones that show a single photo. The top is an area in a
+	// paper colour, from edge to edge, with the way back, the profile and what the page is about.
+	// Everything else follows below on white.
 	let {
 		title,
+		tone,
 		back,
 		width = 'narrow',
+		fill = false,
 		actions,
+		head,
 		children
 	}: {
 		title: string;
+		tone: Tone;
 		back?: { href: ResolvedPathname; label: string };
 		width?: 'narrow' | 'wide';
+		// The coloured area takes the whole screen, for pages with nothing else on them.
+		fill?: boolean;
 		actions?: Snippet;
-		children: Snippet;
+		head: Snippet;
+		children?: Snippet;
 	} = $props();
 
-	let container = $derived(width === 'wide' ? 'max-w-6xl' : 'max-w-xl');
+	let container = $derived(
+		`mx-auto w-full px-4 sm:px-8 ${width === 'wide' ? 'max-w-7xl' : 'max-w-4xl'}`
+	);
+
+	$effect(() => themeColor(tone));
 </script>
 
 <svelte:head>
 	<title>{title} · Yangle</title>
 </svelte:head>
 
-<header
-	class="sticky top-0 z-30 border-b border-base-300 bg-base-100/90 backdrop-blur"
-	style="padding-top: env(safe-area-inset-top)"
+<div
+	data-theme="light"
+	class="flood flex flex-col overflow-clip {fill ? 'min-h-dvh' : ''}"
+	style:--tone={tone}
 >
-	<div class="mx-auto flex h-14 items-center gap-2 px-4 sm:px-6 {container}">
+	<header
+		class="flex h-16 items-center gap-2 {container}"
+		style="margin-top: env(safe-area-inset-top)"
+	>
 		{#if back}
 			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- typed as resolved -->
 			<a href={back.href} class="btn -ml-3 min-w-0 shrink gap-1.5 px-3 btn-ghost">
@@ -42,22 +60,30 @@
 				<span class="min-w-0 truncate">{back.label}</span>
 			</a>
 		{:else}
-			<a href={resolve('/')} aria-label="Yangle, home" class="flex rounded-field"><Logo /></a>
+			<a href={resolve('/')} aria-label="Yangle, home" class="flex rounded-lg"><Logo /></a>
 		{/if}
 		<div class="ml-auto flex shrink-0 items-center gap-1">
 			{@render actions?.()}
 			{#if page.data.user}
-				<a href={resolve('/profile')} aria-label="Your profile" class="ml-1 rounded-full p-1">
+				<a href={resolve('/profile')} aria-label="Your profile" class="ml-1 rounded-full">
 					<Avatar name={page.data.user.displayName} />
 				</a>
 			{/if}
 		</div>
-	</div>
-</header>
+	</header>
+	<svelte:element
+		this={fill ? 'main' : 'div'}
+		class="pt-4 pb-8 sm:pt-8 sm:pb-12 {fill ? 'md:my-auto' : ''} {container}"
+	>
+		{@render head()}
+	</svelte:element>
+</div>
 
-<main
-	class="mx-auto flex w-full flex-col gap-8 px-4 py-6 sm:px-6 sm:py-8 {container}"
-	style="padding-bottom: calc(env(safe-area-inset-bottom) + 3rem)"
->
-	{@render children()}
-</main>
+{#if !fill}
+	<main
+		class="flex flex-col gap-10 pt-6 sm:pt-10 {container}"
+		style="padding-bottom: calc(env(safe-area-inset-bottom) + 4rem)"
+	>
+		{@render children?.()}
+	</main>
+{/if}

@@ -17,5 +17,5 @@
 		<circle cx="12" cy="12.2" r="1.7" class="fill-discard" />
 		<circle cx="20" cy="12.2" r="1.7" class="fill-keep" />
 	</svg>
-	{#if wordmark}<span class="text-lg font-bold tracking-tight">Yangle</span>{/if}
+	{#if wordmark}<span class="display text-xl">Yangle</span>{/if}
 </span>
