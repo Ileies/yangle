@@ -1,41 +1,45 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import { ArrowLeft, FolderPlus } from '@lucide/svelte';
+	import Page from '#lib/components/Page.svelte';
 	import type { ActionData } from './$types';
 
 	let { form }: { form: ActionData } = $props();
+
+	let creating = $state(false);
 </script>
 
-<svelte:head>
-	<title>New album — Yangle</title>
-</svelte:head>
+<Page title="New album" back={{ href: resolve('/albums'), label: 'Albums' }}>
+	<h1 class="page-title">New album</h1>
 
-<div class="mx-auto flex min-h-full max-w-md flex-col gap-6 p-6">
-	<h1 class="text-2xl font-semibold">New album</h1>
-
-	<form method="POST" class="flex flex-col gap-3">
-		<label class="flex flex-col gap-1 text-sm">
-			Name
-			<input
-				type="text"
-				name="name"
-				required
-				placeholder="e.g. Summer trip"
-				class="input input-bordered w-full"
-			/>
-		</label>
-		{#if form?.error}
-			<p class="text-sm text-error">{form.error}</p>
-		{/if}
-		<button type="submit" class="btn btn-primary self-start"
-			><FolderPlus class="size-4" /> Create</button
-		>
-	</form>
-
-	<a
-		href={resolve('albums')}
-		class="link link-hover flex items-center gap-1 self-start text-sm text-base-content/60"
+	<form
+		method="POST"
+		class="flex flex-col gap-3"
+		use:enhance={() => {
+			creating = true;
+			return async ({ update }) => {
+				await update();
+				creating = false;
+			};
+		}}
 	>
-		<ArrowLeft class="size-4" /> Back
-	</a>
-</div>
+		<label class="font-semibold" for="name">Name</label>
+		<!-- svelte-ignore a11y_autofocus -->
+		<input
+			id="name"
+			type="text"
+			name="name"
+			required
+			autofocus
+			autocomplete="off"
+			placeholder="Summer in Norway"
+			class="input h-13 w-full"
+		/>
+		{#if form?.error}<p role="alert" class="text-error">{form.error}</p>{/if}
+		<button type="submit" class="btn btn-primary sm:self-start" disabled={creating}>
+			{#if creating}<span class="loading loading-sm loading-spinner"></span>{/if}
+			Create and add photos
+		</button>
+		<p class="muted text-sm">Only you can see the album until you share it.</p>
+	</form>
+</Page>

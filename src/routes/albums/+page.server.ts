@@ -1,8 +1,8 @@
-import { redirect } from '@sveltejs/kit';
 import { listAlbumsFor } from '#lib/server/albums.js';
+import { requireUser } from '#lib/server/requireUser.js';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
-	if (!locals.user) redirect(303, '/login');
-	return listAlbumsFor(locals.user.email);
+export const load: PageServerLoad = async (event) => {
+	const user = requireUser(event);
+	return { albums: await listAlbumsFor(user.email) };
 };
