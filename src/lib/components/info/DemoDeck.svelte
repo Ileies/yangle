@@ -1,31 +1,41 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { SvelteMap } from 'svelte/reactivity';
 	import { resolve } from '$app/paths';
 	import { RotateCcw, Undo2 } from '@lucide/svelte';
 	import DecisionButtons from '#lib/components/DecisionButtons.svelte';
-	import Mark from '#lib/components/Mark.svelte';
+	import Magpie from '#lib/components/Magpie.svelte';
+	import PrintPile from '#lib/components/PrintPile.svelte';
 	import SwipeCard from '#lib/components/SwipeCard.svelte';
+	import Wallet from '#lib/components/Wallet.svelte';
 	import { countDecisions } from '#lib/decisionMeta.js';
-	import { DEMO_PHOTOS } from '#lib/demo/photos.js';
+	import { DEMO_PHOTOS, DEMO_SORTED } from '#lib/demo/photos.js';
+	import { tilt, TONES } from '#lib/tones.js';
 	import { DecisionStatus } from '#lib/types.js';
 
-	// The real swipe deck with a sample album. It lives entirely in this component: nothing is
-	// sent or stored, so it can be tried without an account.
-	let position = $state(0);
-	const decisions = new SvelteMap<number, DecisionStatus>();
+	// The real swipe deck with a sample album, held by the magpie. It lives entirely in this
+	// component: nothing is sent or stored, so it can be tried without an account.
+	const decisions = new SvelteMap<number, DecisionStatus>(DEMO_SORTED);
+	let position = $state(untrack(() => decisions.size));
 	let reveal = $state(0);
 	let stamp: DecisionStatus | null = $state(null);
 	let returned: { id: number; from: DecisionStatus } | null = null;
 
+	let current = $derived(DEMO_PHOTOS.at(position));
 	let done = $derived(position >= DEMO_PHOTOS.length);
 	let counts = $derived(countDecisions(decisions.values()));
-	let kept = $derived(
-		DEMO_PHOTOS.filter((photo) => {
-			const status = decisions.get(photo.id);
-			return status === DecisionStatus.Keep || status === DecisionStatus.Favorite;
-		})
+	const isKept = (status: DecisionStatus) =>
+		status === DecisionStatus.Keep || status === DecisionStatus.Favorite;
+	let sorted = $derived(
+		DEMO_PHOTOS.slice(0, position).map((photo) => ({
+			id: photo.id,
+			src: photo.small,
+			ratio: photo.width / photo.height,
+			status: decisions.get(photo.id) ?? DecisionStatus.Undecided
+		}))
 	);
+	let kept = $derived(sorted.filter(({ status }) => isKept(status)));
+	let discarded = $derived(sorted.filter(({ status }) => status === DecisionStatus.Delete));
 
 	function decide(status: DecisionStatus): void {
 		const photo = DEMO_PHOTOS[position];
@@ -57,82 +67,39 @@
 		decisions.clear();
 		position = 0;
 	}
-
-	const MARK_TEXT: Record<DecisionStatus, string> = {
-		[DecisionStatus.Undecided]: '',
-		[DecisionStatus.Keep]: 'text-keep',
-		[DecisionStatus.Favorite]: 'text-favorite',
-		[DecisionStatus.Delete]: 'text-discard'
-	};
 </script>
 
 <section
-	data-theme="dark"
 	aria-label="Try it with a sample album"
-	class="flex flex-col gap-4 overflow-hidden bg-base-100 px-4 py-5 text-base-content sm:rounded-3xl sm:p-6"
+	class="deck"
+	style:--ratio={current ? current.width / current.height : 1.4}
 >
-	<div class="flex min-h-8 items-center justify-between gap-3">
-		<h2 class="font-semibold">Try it: a sample album</h2>
-		{#if position > 0 && !done}
-			<button type="button" class="btn -mr-2 btn-ghost btn-sm" onclick={undo}>
-				<Undo2 class="size-4" /> Undo
-			</button>
-		{:else if !done}
-			<span class="muted text-sm">No account needed</span>
-		{/if}
-	</div>
-
 	{#if done}
-		<div class="flex h-[28rem] flex-col justify-center gap-5 sm:h-[28.5rem]">
-			{#if kept.length > 0}
-				<ul class="grid grid-cols-4 gap-1.5" aria-label="The photos you kept">
-					{#each kept as photo (photo.id)}
-						<li class="relative">
-							<img
-								src={photo.small}
-								alt={photo.displayName}
-								class="aspect-square w-full rounded-field object-cover"
-							/>
-							{#if decisions.get(photo.id) === DecisionStatus.Favorite}
-								<Mark
-									status={DecisionStatus.Favorite}
-									filled
-									class="absolute right-1.5 bottom-1.5 size-5 text-favorite"
-								/>
-							{/if}
-						</li>
-					{/each}
-				</ul>
-			{/if}
-			<div class="flex flex-col gap-2">
-				<p class="section-title">
-					{#if kept.length > 0}
-						{kept.length} of {DEMO_PHOTOS.length} kept, {counts.delete} discarded.
-					{:else}
-						All {DEMO_PHOTOS.length} discarded. Strict!
-					{/if}
-				</p>
-				<p class="muted">
-					{#if kept.length > 0}
-						In your own album you would now download these as a ZIP. The others stay in the album
-						until you delete them.
-					{:else}
-						In your own album they would still all be there. Discarding is only a mark, and you can
-						change it at any time.
-					{/if}
-				</p>
+		<div class="tabletop flex flex-col items-center justify-center gap-6">
+			<div class="w-80 max-w-full max-sm:w-64">
+				<Wallet tone={TONES.sun} images={kept.toReversed().map(({ src }) => src)}>
+					<span class="display text-2xl">Road trip</span>
+					<span class="font-semibold"
+						>{kept.length} of {DEMO_PHOTOS.length} kept, {counts.delete} discarded</span
+					>
+				</Wallet>
 			</div>
-			<div class="flex flex-wrap gap-2">
-				<a href={resolve('/login?redirectTo=/albums/new')} class="btn btn-primary"
-					>Create your own album</a
-				>
-				<button type="button" class="btn btn-ghost" onclick={restart}>
-					<RotateCcw class="size-4" /> Start over
-				</button>
-			</div>
+			<p class="max-w-sm text-center text-pretty">
+				{kept.length > 0
+					? 'In your own album, you would now download these as one ZIP file.'
+					: 'Nothing survived. In your own album they would all still be there, and you could change your mind.'}
+			</p>
+		</div>
+		<div class="flex min-h-26 flex-wrap items-center justify-center gap-2">
+			<a href={resolve('/login?redirectTo=/albums/new')} class="btn btn-primary"
+				>Create your own album</a
+			>
+			<button type="button" class="btn btn-ghost" onclick={restart}>
+				<RotateCcw class="size-4" /> Start over
+			</button>
 		</div>
 	{:else}
-		<div class="relative h-[21rem] sm:h-[21.5rem]">
+		<div class="tabletop">
 			{#each DEMO_PHOTOS.slice(position, position + 3) as photo, i (photo.id)}
 				<SwipeCard
 					{photo}
@@ -140,6 +107,7 @@
 					placeholder={photo.small}
 					depth={i}
 					{reveal}
+					turn={tilt(photo.id + 1, 3)}
 					stamp={i === 0 ? stamp : null}
 					embedded
 					exitStatus={() => decisions.get(photo.id) ?? null}
@@ -149,43 +117,81 @@
 				/>
 			{/each}
 		</div>
-		<div class="flex h-24 justify-center gap-5">
-			<DecisionButtons onDecide={press} />
+		<div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-3 sm:gap-8">
+			<div class="justify-self-center">
+				<PrintPile prints={discarded} label="discarded" class="size-13 sm:size-28" />
+			</div>
+			<div class="flex flex-col items-center gap-2">
+				<div class="flex justify-center gap-2.5 sm:gap-4">
+					<DecisionButtons onDecide={press} />
+				</div>
+				<button type="button" class="btn btn-ghost btn-sm" disabled={position === 0} onclick={undo}>
+					<Undo2 class="size-4" /> Undo
+				</button>
+			</div>
+			<div class="justify-self-center">
+				<PrintPile prints={kept} label="kept" class="size-13 sm:size-28" />
+			</div>
 		</div>
 	{/if}
-
-	<!-- The contact sheet: every photo of the album, marked as you go. -->
-	<ol class="grid grid-cols-7 gap-1.5" aria-label="Progress in the sample album">
-		{#each DEMO_PHOTOS as photo, i (photo.id)}
-			{@const status = decisions.get(photo.id)}
-			<li
-				aria-current={i === position ? 'step' : undefined}
-				class="relative rounded-md outline-offset-2 {i === position
-					? 'outline-2 outline-base-content'
-					: ''}"
-			>
-				<img
-					src={photo.small}
-					alt=""
-					class="aspect-square w-full rounded-md object-cover transition-opacity {status ===
-					DecisionStatus.Delete
-						? 'opacity-25 grayscale'
-						: status || i === position
-							? ''
-							: 'opacity-50'}"
-				/>
-				{#if status}
-					<span class="absolute inset-0 grid place-items-center {MARK_TEXT[status]}">
-						<Mark
-							{status}
-							filled
-							class="size-3/5 {status === DecisionStatus.Delete
-								? ''
-								: 'drop-shadow-[0_0_3px_rgb(0_0_0/0.9)]'}"
-						/>
-					</span>
-				{/if}
-			</li>
-		{/each}
-	</ol>
+	{#if !done}<span class="bird"><Magpie /></span>{/if}
 </section>
+
+<style>
+	.deck {
+		position: relative;
+		container-type: inline-size;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 1.75rem;
+		--covered-paper: #dfe9ee;
+		--bird: min(8.5rem, 40cqw);
+		--table-height: min(72cqw, 21rem);
+		--table-width: min(100cqw, 31rem);
+	}
+	/* All photos hang from the same upper edge, where the magpie holds them. */
+	.tabletop {
+		position: relative;
+		width: var(--table-width);
+		height: var(--table-height);
+		margin-inline: auto;
+	}
+	.tabletop :global(.frame) {
+		align-items: start;
+	}
+	/* The tip of its beak is at 100% of its width and 56% of its height. */
+	.bird {
+		--photo-width: min(var(--table-width), var(--table-height) * var(--ratio));
+		position: absolute;
+		z-index: 9;
+		top: calc(var(--bird) * -0.66);
+		left: calc(50% - var(--photo-width) / 2);
+		width: var(--bird);
+		translate: calc(-100% + var(--photo-width) * 0.4);
+		pointer-events: none;
+		transition: translate 420ms cubic-bezier(0.3, 0.7, 0.2, 1);
+	}
+	@container (width >= 28rem) {
+		.tabletop,
+		.bird {
+			--table-height: 23rem;
+		}
+	}
+	@container (width >= 28rem) {
+		.bird {
+			--bird: 11rem;
+		}
+	}
+	@media (width >= 80rem) {
+		.bird {
+			z-index: 12;
+			--bird: 15.5rem;
+			translate: calc(-100% + var(--photo-width) * 0.12);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.bird {
+			transition: none;
+		}
+	}
+</style>
