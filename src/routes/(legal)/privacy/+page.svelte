@@ -83,10 +83,11 @@
 <p>
 	Yangle receives the ID of your RizinOS account and permission to read your name, username and
 	email address there. It reads them only when you sign in with a RizinOS account that is not
-	connected yet. If that creates a new account, the server stores the email address and the name,
-	which becomes your display name. Otherwise it stores none of them. For every connected account,
-	the server stores the RizinOS ID and the time of the connection. You can disconnect RizinOS in
-	your profile, which deletes both.
+	connected yet. If Yangle already has an account with that email address, RizinOS is connected to
+	it, and none of them are stored. Otherwise the server creates an account and stores the email
+	address and the name, which becomes your display name. For every connected account, the server
+	stores the RizinOS ID and the time of the connection. You can disconnect RizinOS in your profile,
+	which deletes both.
 </p>
 <p>
 	While you are signing in this way, the server also stores random values that protect the sign-in,

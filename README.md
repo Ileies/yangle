@@ -208,16 +208,20 @@ stores state, nonce and PKCE verifier in `rizinos_logins`, puts the row's id int
 sends the browser to RizinOS. `/login/rizinos/callback` takes the row, so every login works once
 and only in the browser that started it, and lets `openid-client` check the answer. Then:
 
-| RizinOS user                                     | Result                                              |
-| ------------------------------------------------ | --------------------------------------------------- |
-| connected to a Yangle account                    | signed in to that account                           |
-| unknown, verified email without an account here  | new account with that email and the RizinOS name    |
-| unknown, verified email that has an account here | sign in by email first, then connect in the profile |
-| unknown, email not verified by RizinOS           | same, without revealing whether an account exists   |
+| RizinOS user                                               | Result                                                 |
+| ---------------------------------------------------------- | ------------------------------------------------------ |
+| connected to a Yangle account                              | signed in to that account                              |
+| unknown, verified email without an account here            | new account with that email and the RizinOS name       |
+| unknown, verified email that has an account here           | connected to that account and signed in                |
+| same, but the account is connected to another RizinOS user | sign in by email first, then disconnect in the profile |
+| unknown, email not verified by RizinOS                     | sign in by email first, then connect in the profile    |
 
-- **`(issuer, subject)` identifies a RizinOS user, never the email**, which can change hands. That
-  is why an existing account, a placeholder from an album invite included, is never opened because
-  the addresses match. Don't "simplify" this into linking by email.
+- **The email only decides the first login.** Yangle trusts `email_verified` from RizinOS because
+  both apps have the same owner, so a verified address opens the account it belongs to, a
+  placeholder from an album invite included. This deliberately departs from the advice in the
+  RizinOS contract; don't copy it for another provider. From then on `(issuer, subject)` identifies
+  the user, and whoever takes over the address at RizinOS doesn't get the connected account.
+- After disconnecting, the next login with RizinOS connects the account with that address again.
 - A Yangle account has at most one RizinOS account and the other way round. Disconnecting is always
   safe, because signing in by email keeps working.
 - The session is Yangle's own. Withdrawing the approval at RizinOS doesn't end it, "log out
