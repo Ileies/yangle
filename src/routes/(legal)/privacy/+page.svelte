@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Describes what the app does today. Update it, including the date, together with any change to
-	// what is stored (schema.ts, storage.ts, downloads.ts, cookies, localStorage), who can see it
+	// what is stored (schema.ts, storage.ts, downloads.ts, cookies, browser storage), who can see it
 	// (albums.ts, conflicts.ts), what is sent (mail.ts, external links) or what deletion removes
 	// (deletePhotos, deleteAlbum). The seven days come from the nginx logrotate rule in the server's
 	// NixOS config: six daily archives plus the current log.
@@ -64,7 +64,7 @@
 </p>
 <p>
 	For each sign-in, the server stores a session with your address, its start and its end after
-	{sessionDays} days. Logging out deletes the session, and "Log out everywhere" in your profile deletes
+	{sessionDays} days. Logging out deletes the session, and "Log out on all devices" in your profile deletes
 	all of them.
 </p>
 <p>
@@ -143,7 +143,7 @@
 </p>
 <p>
 	The server also stores the album with its name, owner and settings, your decision on each photo
-	(keep, delete or favorite) with the time, and which photos you downloaded and when. A download
+	(keep, favorite or discard) with the time, and which photos you downloaded and when. A download
 	creates a ZIP file on the server, which only you can fetch while you are a member of the album.
 </p>
 <p>
@@ -156,26 +156,27 @@
 <ul>
 	<li>
 		<strong>All members of an album</strong> can see and download all its photos, including the originals
-		with all details, the time and the place. The data behind the pages also contains the email addresses
-		of the album's owner and of the person who uploaded each photo.
+		with all details, the time and the place. They also see the display names of the album's owner and
+		of the person who uploaded each photo.
 	</li>
 	<li>
 		<strong>Contributors and the owner</strong> can add photos and permanently delete any photo of the
 		album.
 	</li>
 	<li>
-		<strong>The owner</strong> can also see the email addresses and roles of all members, and add or remove
-		them.
+		<strong>The owner</strong> can also see the display names, email addresses and roles of all members,
+		change the roles, and add or remove members.
 	</li>
 	<li>
-		<strong>Decisions</strong> are normally visible only to you. If the owner chooses to decide "together",
-		all members see who decided what, with email addresses, on photos where everyone has decided and you
-		disagree. Your decisions then also include those you made before.
+		<strong>Decisions</strong> are normally visible only to you. If the owner chooses "One result for
+		all", all members see who decided what, with display names, on photos where everyone has decided and
+		you disagree. They also see how many photos each member still has to sort. Your decisions then also
+		include those you made before.
 	</li>
 	<li>
-		<strong>Invite links:</strong> anyone who has the link can sign in with any email address, see the
-		name of the album and join it. The link works until the owner revokes or replaces it. People who have
-		already joined stay members.
+		<strong>Invite links:</strong> anyone who has the link can see the name of the album and the display
+		name of its owner, even without signing in. After signing in with any email address, they can join
+		the album. The link works until the owner turns it off. People who have already joined stay members.
 	</li>
 	<li>
 		<strong>I</strong>, as the operator of the server, can technically access all stored data. The
@@ -193,10 +194,6 @@
 	<li>
 		If you use the login with RizinOS, a cookie named "rizinos_login" connects your way there and
 		back. It is deleted when you return, or after {rizinosMinutes} minutes.
-	</li>
-	<li>
-		The local storage remembers two display settings: whether the swipe view may rotate and whether
-		the photo viewer shows its buttons.
 	</li>
 	<li>
 		Until you close the tab, the browser remembers technical details of your visit, such as the
@@ -240,12 +237,13 @@
 <h2>What is deleted, and what is not</h2>
 <ul>
 	<li>
-		<strong>Choosing "delete" while swiping</strong> only saves your decision. The photo stays in the
+		<strong>Discarding a photo</strong> while sorting only saves your decision. The photo stays in the
 		album.
 	</li>
 	<li>
 		<strong>Deleting a photo permanently</strong> removes the original, its smaller copies, its details
-		and everyone's decisions on it.
+		and everyone's decisions on it. If somebody uploaded exactly the same file to another album, the original
+		and its copies stay on the server for that album until the photo is deleted there too.
 	</li>
 	<li>
 		<strong>Deleting an album</strong> does this for all its photos and also removes the album, its member
