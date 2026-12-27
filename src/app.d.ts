@@ -9,7 +9,11 @@ declare global {
 			user: User | null;
 		}
 		// interface PageData {}
-		// interface PageState {}
+		interface PageState {
+			// The photo open in the viewer. A history entry of its own, so that the back button or
+			// gesture of a phone closes the photo and not the album.
+			photoId?: number;
+		}
 		// interface Platform {}
 	}
 }

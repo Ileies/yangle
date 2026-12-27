@@ -2,17 +2,16 @@
 	let { dialogEl = $bindable() }: { dialogEl?: HTMLDialogElement } = $props();
 </script>
 
-<dialog bind:this={dialogEl} class="modal">
-	<div class="modal-box">
-		<h3 class="text-lg font-semibold">Can't download inside WeChat</h3>
-		<p class="py-2 text-sm text-base-content/70">
-			WeChat's built-in browser blocks file downloads. Tap <strong>⋯</strong> in the top-right
-			corner and choose <strong>"Open in Browser"</strong> (or "Open in Safari" / "Open in Chrome"), then
-			download again from there.
-		</p>
-		<div class="modal-action">
-			<form method="dialog"><button class="btn btn-primary">Got it</button></form>
+<dialog bind:this={dialogEl} class="modal modal-bottom sm:modal-middle" aria-labelledby="wechat">
+	<div class="modal-box flex flex-col gap-5">
+		<div class="flex flex-col gap-2">
+			<h2 id="wechat" class="section-title">WeChat can't download files</h2>
+			<p class="muted">
+				Tap <strong class="text-base-content">⋯</strong> at the top right and choose
+				<strong class="text-base-content">Open in Browser</strong>. Then download again from there.
+			</p>
 		</div>
+		<form method="dialog"><button class="btn w-full btn-primary">Got it</button></form>
 	</div>
-	<form method="dialog" class="modal-backdrop"><button aria-label="Close">close</button></form>
+	<form method="dialog" class="modal-backdrop"><button tabindex="-1">Close</button></form>
 </dialog>
