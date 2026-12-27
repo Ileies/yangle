@@ -24,5 +24,7 @@ export const PREFETCH_AHEAD_COUNT = 4;
 // Swipe gesture tuning
 export const SWIPE_DISMISS_PX = 120;
 export const SWIPE_DISMISS_VELOCITY = 0.5; // px/ms
+export const SWIPE_FLICK_MIN_PX = 24; // a flick shorter than this is a twitch, not a decision
 export const ZOOM_MIN_SCALE = 1;
 export const ZOOM_MAX_SCALE = 4;
+export const DOUBLE_TAP_SCALE = 2.5;
