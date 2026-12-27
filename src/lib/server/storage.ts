@@ -37,7 +37,12 @@ async function dHash(buffer: Buffer): Promise<string> {
 	return hex;
 }
 
-async function burstFingerprint(buffer: Buffer): Promise<BurstFingerprint> {
+// Everything the burst comparison needs, computed from the stored thumbnail: the comparison works
+// on 64x64 pixels anyway, and decoding the original again would take many times as long.
+export async function burstFingerprint(photo: {
+	thumbnailPath: string;
+}): Promise<BurstFingerprint> {
+	const buffer = Buffer.from(await Bun.file(storagePath(photo.thumbnailPath)).arrayBuffer());
 	const imageSize = 64;
 	const { data } = PNG.sync.read(
 		await new Bun.Image(buffer).resize(imageSize, imageSize, { fit: 'fill' }).png().buffer()
@@ -61,7 +66,6 @@ async function burstFingerprint(buffer: Buffer): Promise<BurstFingerprint> {
 export type StoredImage = {
 	contentHash: string;
 	perceptualHash: string;
-	burstFingerprint: BurstFingerprint;
 	width: number;
 	height: number;
 	orientation: Orientation;
@@ -79,6 +83,9 @@ export type StoredImage = {
 };
 
 const HEIF_FORMATS = new Set(['heif', 'heic', 'avif']);
+
+// Bun decodes these formats with the codecs of the operating system, and Linux has none.
+export const heicSupported = process.platform !== 'linux';
 
 // Writes to a temp path in the same directory as `destPath` (so the rename below stays on the
 // same filesystem, keeping it atomic) and renames into place once the write is fully complete.
@@ -98,14 +105,11 @@ async function writeAtomic(
 export async function storeUpload(buffer: Buffer, extensionHint: string): Promise<StoredImage> {
 	if (typeof Bun.Image !== 'function') throw new Error('Image processing requires Bun >= 1.4.0.');
 	const metadata = await new Bun.Image(buffer, { autoOrient: false }).metadata();
-	if (process.platform === 'linux' && HEIF_FORMATS.has(metadata.format)) {
-		throw new Error(
-			'HEIC/HEIF and AVIF uploads are not supported on this server. Upload JPEG or PNG instead.'
-		);
+	if (!heicSupported && HEIF_FORMATS.has(metadata.format)) {
+		throw new Error('HEIC and AVIF photos do not work here. Export it as JPEG and try again.');
 	}
 	const contentHash = await sha256Hex(Uint8Array.from(buffer));
-	const fingerprint = await burstFingerprint(buffer);
-	const perceptualHash = fingerprint.dHash;
+	const perceptualHash = await dHash(buffer);
 	const exifOrientation =
 		metadata.format === 'jpeg' ? await exifr.orientation(buffer).catch(() => undefined) : undefined;
 	const swapDimensions =
@@ -154,7 +158,6 @@ export async function storeUpload(buffer: Buffer, extensionHint: string): Promis
 	return {
 		contentHash,
 		perceptualHash,
-		burstFingerprint: fingerprint,
 		width,
 		height,
 		orientation,
