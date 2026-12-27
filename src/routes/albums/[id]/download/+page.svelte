@@ -1,117 +1,127 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { ArrowLeft, Download } from '@lucide/svelte';
-	import { DecisionStatus } from '#lib/types.js';
-	import { photoUrl } from '#lib/photoUrls.js';
-	import { guardWeChatDownload } from '#lib/wechat.js';
+	import { Download } from '@lucide/svelte';
+	import Page from '#lib/components/Page.svelte';
+	import PhotoThumb from '#lib/components/PhotoThumb.svelte';
 	import WeChatDownloadNotice from '#lib/components/WeChatDownloadNotice.svelte';
+	import { DecisionStatus } from '#lib/types.js';
+	import { formatBytes, plural } from '#lib/utils.js';
+	import { guardWeChatDownload } from '#lib/wechat.js';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
-	let wechatDialogEl: HTMLDialogElement | undefined = $state();
+	let wechatDialog: HTMLDialogElement | undefined = $state();
 
-	const downloadCount = $derived(
-		data.entries.filter((e) => e.decision !== DecisionStatus.Undecided).length
-	);
-
-	let format: 'original' | 'compatible' = $state('original');
+	let id = $derived(String(data.album.id));
+	let kept = $derived(data.entries.filter((e) => e.decision !== DecisionStatus.Undecided));
+	let unsorted = $derived(data.entries.length - kept.length);
+	let bytes = $derived(kept.reduce((sum, entry) => sum + entry.fileSize, 0));
+	let fresh = $derived(kept.filter((entry) => entry.badge === 'new').length);
+	let downloadedBefore = $derived(fresh < kept.length);
 
 	// Only offer a choice when it changes something: HEIC/HEIF photos carry a JPEG rendition.
-	const compatibleCount = $derived(
-		data.entries.filter(
-			(e) => e.decision !== DecisionStatus.Undecided && e.photo.compatOriginalPath !== null
-		).length
-	);
+	let heicCount = $derived(kept.filter((entry) => entry.hasCompatible).length);
+	let format: 'original' | 'compatible' = $state('original');
 
-	function badgeLabel(badge: (typeof data.entries)[number]['badge']): string {
-		if (badge === 'downloaded') return 'downloaded';
-		if (badge === 'new') return 'new';
-		return 'not yet decided';
-	}
-
-	function badgeClass(badge: (typeof data.entries)[number]['badge']): string {
-		if (badge === 'downloaded') return 'badge-ghost';
-		if (badge === 'new') return 'badge-primary';
-		return 'badge-outline';
-	}
+	// The server packs the whole ZIP before the browser hears anything, so say that it started.
+	let requested = $state(false);
 </script>
 
-<svelte:head>
-	<title>Download — {data.album.name} — Yangle</title>
-</svelte:head>
-
-<div class="mx-auto flex min-h-dvh max-w-md flex-col gap-6 p-6">
-	<a
-		href={resolve('/albums/[id]', { id: String(data.album.id) })}
-		class="link link-hover flex items-center gap-1 self-start text-sm text-base-content/60"
-	>
-		<ArrowLeft class="size-4" /> Back to album
-	</a>
-
-	<h1 class="truncate text-2xl font-semibold">{data.album.name} &middot; Download</h1>
-
-	{#if downloadCount === 0}
-		<p class="text-sm text-base-content/60">
-			Nothing to download yet — keep or favorite some photos first.
-		</p>
+<Page title="Download" back={{ href: resolve('/albums/[id]', { id }), label: data.album.name }}>
+	{#if kept.length === 0}
+		<div class="flex flex-col gap-3">
+			<h1 class="page-title">Nothing to download yet</h1>
+			<p class="muted">The download contains the photos you kept or marked as favorites.</p>
+		</div>
+		<a
+			href={unsorted > 0 ? resolve('/albums/[id]/swipe', { id }) : resolve('/albums/[id]', { id })}
+			class="btn btn-primary sm:self-start"
+			>{unsorted > 0 ? `Sort ${plural(unsorted, 'photo')}` : 'Back to the album'}</a
+		>
 	{:else}
-		{#if compatibleCount > 0}
+		<div class="flex flex-col gap-2">
+			<h1 class="page-title">Download {plural(kept.length, 'photo')}</h1>
+			<p class="muted">
+				One ZIP file with the originals, {formatBytes(bytes)}.
+				{#if downloadedBefore}
+					{fresh === 0
+						? 'You have downloaded all of them before.'
+						: `${fresh} ${fresh === 1 ? 'is' : 'are'} new since your last download.`}
+				{/if}
+			</p>
+		</div>
+
+		{#if heicCount > 0}
 			<fieldset class="flex flex-col gap-2">
-				<legend class="mb-1 text-sm text-base-content/60">
-					{compatibleCount} HEIC {compatibleCount === 1 ? 'photo' : 'photos'} in this download
+				<legend class="mb-2 font-semibold">
+					{plural(heicCount, 'photo is', 'photos are')} in Apple's HEIC format
 				</legend>
-				<label class="flex cursor-pointer items-start gap-2 text-sm">
-					<input
-						type="radio"
-						name="format"
-						value="original"
-						class="radio radio-sm mt-0.5"
-						bind:group={format}
-					/>
-					<span>
-						<span class="font-medium">Original (HEIC)</span><br />
-						<span class="text-base-content/60">Untouched files, best for Apple devices.</span>
-					</span>
-				</label>
-				<label class="flex cursor-pointer items-start gap-2 text-sm">
-					<input
-						type="radio"
-						name="format"
-						value="compatible"
-						class="radio radio-sm mt-0.5"
-						bind:group={format}
-					/>
-					<span>
-						<span class="font-medium">Compatible (JPEG)</span><br />
-						<span class="text-base-content/60">Opens everywhere, e.g. Windows and Android.</span>
-					</span>
-				</label>
+				{#each [{ value: 'original', label: 'Keep HEIC', hint: 'The untouched files. Best for Apple devices.' }, { value: 'compatible', label: 'Convert to JPEG', hint: 'Opens everywhere, also on Windows and Android.' }] as option (option.value)}
+					<label
+						class="flex cursor-pointer items-start gap-3 rounded-box border border-base-300 p-4 has-checked:border-base-content"
+					>
+						<input
+							type="radio"
+							name="format"
+							value={option.value}
+							class="radio mt-0.5 radio-sm"
+							bind:group={format}
+						/>
+						<span class="flex flex-col">
+							<span class="font-semibold">{option.label}</span>
+							<span class="muted text-sm">{option.hint}</span>
+						</span>
+					</label>
+				{/each}
 			</fieldset>
 		{/if}
-		<a
-			href="{resolve('/albums/[id]/download/zip', { id: String(data.album.id) })}?format={format}"
-			class="btn btn-primary self-start"
-			onclick={(e) => guardWeChatDownload(e, wechatDialogEl)}
-		>
-			<Download class="size-4" /> Download ZIP ({downloadCount})
-		</a>
-	{/if}
 
-	{#if data.entries.length > 0}
-		<ul class="flex flex-col gap-2">
-			{#each data.entries as entry (entry.photo.id)}
-				<li class="flex items-center gap-3 rounded bg-base-200 p-2">
-					<img
-						src={photoUrl(entry.photo, 'thumbnail')}
-						alt={entry.photo.displayName}
-						class="size-12 shrink-0 rounded object-cover"
+		<div class="flex flex-col gap-3">
+			<a
+				href={resolve(`/albums/[id]/download/zip?format=${format}`, { id })}
+				data-sveltekit-reload
+				data-sveltekit-preload-data="false"
+				class="btn btn-lg btn-primary sm:self-start"
+				onclick={(event) => {
+					if (!guardWeChatDownload(event, wechatDialog)) requested = true;
+				}}
+			>
+				<Download class="size-5" /> Download ZIP
+			</a>
+			{#if requested}
+				<p role="status" class="muted">
+					Your ZIP is being packed. The download starts by itself, for a large album that can take a
+					minute.
+				</p>
+			{/if}
+		</div>
+
+		{#if unsorted > 0}
+			<p class="rounded-box bg-base-200 p-4">
+				{plural(unsorted, 'photo is', 'photos are')} not sorted yet and therefore not included.
+				<a href={resolve('/albums/[id]/swipe', { id })} class="link">Sort them first</a>
+			</p>
+		{/if}
+
+		<ul class="grid grid-cols-4 gap-1.5 sm:grid-cols-6" aria-label="Photos in this download">
+			{#each kept as entry (entry.photo.id)}
+				<li class="relative">
+					<PhotoThumb
+						photo={entry.photo}
+						status={entry.decision === DecisionStatus.Favorite
+							? DecisionStatus.Favorite
+							: undefined}
 					/>
-					<span class="flex-1 truncate text-sm">{entry.photo.displayName}</span>
-					<span class="badge badge-sm {badgeClass(entry.badge)}">{badgeLabel(entry.badge)}</span>
+					{#if downloadedBefore && entry.badge === 'new'}
+						<span
+							class="absolute top-1 left-1 rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-accent-content"
+							>New</span
+						>
+					{/if}
 				</li>
 			{/each}
 		</ul>
 	{/if}
 
-	<WeChatDownloadNotice bind:dialogEl={wechatDialogEl} />
-</div>
+	<WeChatDownloadNotice bind:dialogEl={wechatDialog} />
+</Page>

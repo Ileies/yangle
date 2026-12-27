@@ -1,18 +1,35 @@
-import { error, redirect } from '@sveltejs/kit';
-import { requireAlbumAccess } from '#lib/server/albums.js';
+import { redirect } from '@sveltejs/kit';
+import { resolve } from '$app/paths';
+import { listMembers, requireAlbumAccess, unsortedPerMember } from '#lib/server/albums.js';
 import { listConflicts } from '#lib/server/conflicts.js';
+import { requireUser } from '#lib/server/requireUser.js';
 import { DecisionMode } from '#lib/types.js';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ params, locals }) => {
-	if (!locals.user) redirect(303, '/login');
-
-	const albumId = Number(params.id);
-	const { album } = await requireAlbumAccess(albumId, locals.user.email);
+export const load: PageServerLoad = async (event) => {
+	const user = requireUser(event);
+	const albumId = Number(event.params.id);
+	const { album } = await requireAlbumAccess(albumId, user.email);
 	if (album.decisionMode !== DecisionMode.Together) {
-		error(400, 'This album is not in "together" decision mode');
+		// The owner has switched it off again, for example. There is nothing to settle then.
+		redirect(303, resolve('/albums/[id]', { id: event.params.id }));
 	}
 
-	const conflicts = await listConflicts(albumId);
-	return { album: { id: album.id, name: album.name }, conflicts };
+	const members = await listMembers(album);
+	const [conflicts, unsorted] = await Promise.all([
+		listConflicts(album, user.email, members),
+		unsortedPerMember(albumId, members)
+	]);
+	return {
+		album: { id: album.id, name: album.name },
+		conflicts,
+		alone: members.length === 1,
+		stillSorting: members
+			.map(({ email, name }) => ({
+				name,
+				you: email === user.email,
+				left: unsorted.get(email) ?? 0
+			}))
+			.filter(({ left }) => left > 0)
+	};
 };
