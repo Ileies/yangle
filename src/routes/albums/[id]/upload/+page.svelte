@@ -1,304 +1,241 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
+	import { beforeNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { ArrowLeft, Check, ChevronDown, FolderUp, X } from '@lucide/svelte';
-	import { sha256Hex } from '#lib/utils.js';
-	import { flattenImageName } from '#lib/imageNames.js';
+	import { ImagePlus } from '@lucide/svelte';
+	import Page from '#lib/components/Page.svelte';
+	import { toasts } from '#lib/toasts.svelte.js';
+	import { formatBytes, plural } from '#lib/utils.js';
+	import { UploadSession, type NameConflict } from '#lib/uploadSession.svelte.js';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
-	type Conflict = { photoId: number; existingName: string; newName: string };
-	type LogEntry = { name: string; status: 'success' | 'skipped' | 'failed'; detail: string };
+	let id = $derived(String(data.album.id));
+	const upload = untrack(() => new UploadSession(data.album.id, data.heicSupported));
 
-	let status = $state<'idle' | 'hashing' | 'uploading' | 'done'>('idle');
-	let addedCount = $state(0);
-	let skippedCount = $state(0);
-	let failedCount = $state(0);
-	let conflicts = $state<Conflict[]>([]);
-	let errorMessage = $state('');
-
-	let currentFileName = $state('');
-	let uploadedBytes = $state(0);
-	let totalBytes = $state(0);
-	let uploadPercent = $derived(totalBytes > 0 ? Math.round((uploadedBytes / totalBytes) * 100) : 0);
-
-	let logEntries = $state<LogEntry[]>([]);
-	let logOpen = $state(false);
-
-	function uploadSingleFile(
-		albumId: number,
-		file: File,
-		onProgress: (loaded: number) => void
-	): Promise<{ id: number; displayName: string }> {
-		return new Promise((resolvePromise, rejectPromise) => {
-			const xhr = new XMLHttpRequest();
-			xhr.open('POST', `/albums/${albumId}/upload/submit`);
-			xhr.upload.onprogress = (event) => {
-				if (event.lengthComputable) onProgress(event.loaded);
-			};
-			xhr.onload = () => {
-				if (xhr.status < 200 || xhr.status >= 300) {
-					rejectPromise(new Error(`Upload failed (${xhr.status}).`));
-					return;
-				}
-				try {
-					const body = JSON.parse(xhr.responseText) as {
-						added: { id: number; displayName: string }[];
-						failed: { name: string; error: string }[];
-					};
-					if (body.added[0]) resolvePromise(body.added[0]);
-					else rejectPromise(new Error(body.failed[0]?.error ?? 'Upload failed.'));
-				} catch {
-					rejectPromise(new Error('Upload failed.'));
-				}
-			};
-			xhr.onerror = () => rejectPromise(new Error('Network error during upload.'));
-
-			const form = new FormData();
-			form.append('files', file);
-			xhr.send(form);
-		});
-	}
-
-	const IMAGE_EXTENSION_PATTERN = /\.(jpe?g|png|gif|webp|bmp|tiff?|avif|heic|heif)$/i;
-
-	function looksLikeImage(file: File): boolean {
-		// Some formats (notably HEIC/HEIF, common in phone camera folders) aren't recognized by
-		// the browser's MIME sniffer and come through with an empty `type`, so a `file.type`
-		// check alone drops them - fall back to the extension whenever type is inconclusive.
-		if (file.type.startsWith('image/')) return true;
-		if (file.type !== '') return false;
-		return IMAGE_EXTENSION_PATTERN.test(file.name);
-	}
-
-	async function handleFiles(fileList: FileList) {
-		const files = Array.from(fileList).filter(looksLikeImage);
-		if (files.length === 0) return;
-
-		status = 'hashing';
-		errorMessage = '';
-		addedCount = 0;
-		skippedCount = 0;
-		failedCount = 0;
-		conflicts = [];
-		logEntries = [];
-		currentFileName = '';
-		uploadedBytes = 0;
-		totalBytes = 0;
-
-		try {
-			const names = files.map((file) => flattenImageName(file.name));
-			const hashes = await Promise.all(files.map((file) => file.arrayBuffer().then(sha256Hex)));
-
-			const checkResponse = await fetch(`/albums/${data.album.id}/upload/check`, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ hashes })
-			});
-			if (!checkResponse.ok) throw new Error('Could not check for existing photos.');
-			const { existing } = (await checkResponse.json()) as {
-				existing: { hash: string; id: number; displayName: string }[];
-			};
-			const existingByHash = new Map(existing.map((entry) => [entry.hash, entry]));
-
-			const toUpload: File[] = [];
-			for (let i = 0; i < files.length; i++) {
-				const match = existingByHash.get(hashes[i]);
-				if (!match) {
-					toUpload.push(files[i]);
-				} else if (flattenImageName(match.displayName) === names[i]) {
-					skippedCount++;
-					logEntries.push({
-						name: names[i],
-						status: 'skipped',
-						detail: 'Already in this album'
-					});
-				} else {
-					conflicts.push({
-						photoId: match.id,
-						existingName: match.displayName,
-						newName: names[i]
-					});
-				}
-			}
-
-			if (toUpload.length > 0) {
-				status = 'uploading';
-				totalBytes = toUpload.reduce((sum, file) => sum + file.size, 0);
-
-				for (const file of toUpload) {
-					currentFileName = flattenImageName(file.name);
-					const bytesBefore = uploadedBytes;
-					try {
-						const uploaded = await uploadSingleFile(data.album.id, file, (loaded) => {
-							uploadedBytes = bytesBefore + loaded;
-						});
-						uploadedBytes = bytesBefore + file.size;
-						addedCount++;
-						logEntries.push({
-							name: uploaded.displayName,
-							status: 'success',
-							detail: 'Uploaded, thumbnail generated'
-						});
-					} catch (err) {
-						uploadedBytes = bytesBefore + file.size;
-						failedCount++;
-						logEntries.push({
-							name: flattenImageName(file.name),
-							status: 'failed',
-							detail: err instanceof Error ? err.message : 'Upload failed.'
-						});
-					}
-				}
-			}
-
-			currentFileName = '';
-			status = 'done';
-		} catch (err) {
-			errorMessage = err instanceof Error ? err.message : 'Something went wrong.';
-			status = 'idle';
+	let percent = $derived.by(() => {
+		if (upload.phase === 'checking') {
+			return upload.total ? (upload.handled / upload.total) * 100 : 0;
 		}
+		return upload.totalBytes ? (upload.sentBytes / upload.totalBytes) * 100 : 100;
+	});
+
+	function onchange(event: Event & { currentTarget: HTMLInputElement }): void {
+		const files = [...(event.currentTarget.files ?? [])];
+		// Allows choosing the same files again, for example after a failed attempt.
+		event.currentTarget.value = '';
+		void upload.start(files);
 	}
 
-	async function resolveConflict(conflict: Conflict, keepName: string) {
-		const otherName = keepName === conflict.existingName ? conflict.newName : conflict.existingName;
+	// --- dropping files anywhere on the page
+
+	let dragDepth = $state(0);
+	const carriesFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files') ?? false;
+
+	function ondrop(event: DragEvent): void {
+		dragDepth = 0;
+		if (!carriesFiles(event)) return;
+		event.preventDefault();
+		void upload.start([...event.dataTransfer!.files]);
+	}
+
+	// --- leaving ends the upload, so ask first
+
+	beforeNavigate((navigation) => {
+		if (!upload.busy) return;
+		if (navigation.type === 'leave') navigation.cancel();
+		else if (confirm('The upload is still running. Leave and stop it?')) upload.stop();
+		else navigation.cancel();
+	});
+
+	async function resolveConflict(conflict: NameConflict, keepName: string): Promise<void> {
 		try {
-			const res = await fetch(`/albums/${data.album.id}/upload/resolve`, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ photoId: conflict.photoId, keepName, otherName })
-			});
-			if (!res.ok) throw new Error();
-			conflicts = conflicts.filter((c) => c !== conflict);
+			await upload.resolveConflict(conflict, keepName);
 		} catch {
-			errorMessage = `Couldn't resolve the name conflict for "${conflict.newName}".`;
+			toasts.error('The name was not saved. Try again.');
 		}
 	}
 
-	const busy = $derived(status === 'hashing' || status === 'uploading');
+	async function keepAllNames(): Promise<void> {
+		for (const conflict of upload.conflicts) await resolveConflict(conflict, conflict.existingName);
+	}
 </script>
 
-<svelte:head>
-	<title>Upload — {data.album.name}</title>
-</svelte:head>
+<svelte:window
+	ondragenter={(event) => carriesFiles(event) && dragDepth++}
+	ondragleave={(event) => carriesFiles(event) && dragDepth--}
+	ondragover={(event) => carriesFiles(event) && event.preventDefault()}
+	{ondrop}
+/>
 
-<div class="mx-auto flex min-h-full max-w-md flex-col gap-6 p-6">
-	<h1 class="text-2xl font-semibold">Upload to {data.album.name}</h1>
+{#snippet chooser(label: string, className: string)}
+	<label class="btn {className} focus-within:outline-2 focus-within:outline-offset-2">
+		<ImagePlus class="size-5" />
+		{label}
+		<input type="file" accept="image/*" multiple class="sr-only" {onchange} />
+	</label>
+{/snippet}
 
-	<div class="flex flex-col gap-2 sm:flex-row">
-		<input
-			type="file"
-			accept="image/*"
-			multiple
-			disabled={busy}
-			onchange={(event) => {
-				const input = event.currentTarget;
-				if (input.files) handleFiles(input.files);
-				input.value = '';
-			}}
-			class="file-input file-input-bordered w-full"
-		/>
+<Page title="Add photos" back={{ href: resolve('/albums/[id]', { id }), label: data.album.name }}>
+	<h1 class="page-title">
+		{upload.busy ? 'Adding photos' : upload.phase === 'done' ? 'Photos added' : 'Add photos'}
+	</h1>
 
-		<label class="btn btn-outline" class:btn-disabled={busy}>
-			<FolderUp class="size-4" /> Upload folder
-			<input
-				type="file"
-				multiple
-				webkitdirectory
-				disabled={busy}
-				onchange={(event) => {
-					const input = event.currentTarget;
-					if (input.files) handleFiles(input.files);
-					input.value = '';
-				}}
-				class="hidden"
-			/>
-		</label>
-	</div>
-
-	{#if status === 'hashing'}
-		<p class="text-sm text-base-content/60">Checking for photos you've already uploaded...</p>
-	{:else if status === 'uploading'}
-		<div class="flex flex-col gap-1">
-			<div class="flex items-center justify-between text-sm">
-				<span class="truncate">Uploading {currentFileName}</span>
-				<span class="text-base-content/60">{uploadPercent}%</span>
+	{#if upload.busy}
+		<section class="flex flex-col gap-4 rounded-box bg-base-200 p-5" aria-live="polite">
+			<div class="flex flex-col gap-1">
+				<p class="section-title">
+					{#if upload.phase === 'checking'}
+						Checking {plural(upload.total, 'photo')}
+					{:else if upload.phase === 'uploading'}
+						{upload.handled} of {plural(upload.total, 'photo')} uploaded
+					{:else}
+						Looking for similar photos
+					{/if}
+				</p>
+				<p class="muted">
+					{#if upload.phase === 'checking'}
+						Photos that are already in the album are not uploaded again.
+					{:else if upload.phase === 'uploading'}
+						{formatBytes(upload.sentBytes)} of {formatBytes(upload.totalBytes)}
+					{:else}
+						Almost done.
+					{/if}
+				</p>
 			</div>
-			<progress class="progress progress-primary w-full" value={uploadPercent} max="100"></progress>
-		</div>
-	{:else if status === 'done'}
-		<p class="text-sm text-success">
-			Added {addedCount}, skipped {skippedCount} already-uploaded photo{skippedCount === 1
-				? ''
-				: 's'}{failedCount > 0 ? `, ${failedCount} failed` : ''}.
+			<progress
+				class="progress w-full progress-accent"
+				aria-label="Progress"
+				value={upload.phase === 'finishing' ? undefined : percent}
+				max="100"
+			></progress>
+			<div class="flex flex-wrap items-center justify-between gap-3">
+				<p class="muted text-sm">Keep this page open until it is done.</p>
+				{#if upload.phase !== 'finishing'}
+					<button type="button" class="btn btn-ghost btn-sm" onclick={() => upload.stop()}
+						>Stop</button
+					>
+				{/if}
+			</div>
+		</section>
+	{:else if upload.phase === 'done'}
+		<section class="flex flex-col gap-5 rounded-box bg-base-200 p-5" aria-live="polite">
+			<div class="flex flex-col gap-1.5">
+				<p class="section-title">
+					{#if upload.added > 0}
+						{plural(upload.added, 'new photo')} in the album{upload.stopped
+							? ', then you stopped'
+							: ''}.
+					{:else if upload.stopped}
+						You stopped before anything was uploaded.
+					{:else}
+						Nothing new was added.
+					{/if}
+				</p>
+				{#if upload.alreadyThere > 0}
+					<p class="muted">
+						{plural(upload.alreadyThere, 'photo was', 'photos were')} there already.
+					</p>
+				{/if}
+				{#if upload.notPhotos > 0}
+					<p class="muted">{plural(upload.notPhotos, 'file is', 'files are')} not a photo.</p>
+				{/if}
+				{#if upload.similarGroups > 0}
+					<p class="muted">
+						Some photos look almost the same. You compare those first, before the swiping starts.
+					</p>
+				{/if}
+			</div>
+			<div class="flex flex-wrap gap-2">
+				{#if upload.added > 0}
+					<a href={resolve('/albums/[id]/swipe', { id })} class="btn btn-primary">Start sorting</a>
+				{/if}
+				{@render chooser('Add more', upload.added > 0 ? 'btn-secondary' : 'btn-primary')}
+				<a href={resolve('/albums/[id]', { id })} class="btn btn-ghost">Go to the album</a>
+			</div>
+		</section>
+	{:else}
+		<section
+			class="flex flex-col items-center gap-5 rounded-box border-2 border-dashed px-5 py-10 text-center sm:py-16 {dragDepth >
+			0
+				? 'border-accent bg-accent/10'
+				: 'border-base-300'}"
+		>
+			{@render chooser('Choose photos', 'btn-primary btn-lg')}
+			<div class="hidden flex-col items-center gap-1 pointer-fine:flex">
+				<p class="muted">or drop them anywhere on this page</p>
+				<label
+					class="link muted rounded-sm focus-within:outline-2 focus-within:outline-offset-2 hover:text-base-content"
+				>
+					Choose a whole folder
+					<input type="file" multiple webkitdirectory class="sr-only" {onchange} />
+				</label>
+			</div>
+			<p class="muted text-sm">
+				JPEG, PNG{data.heicSupported ? ', WebP and HEIC' : ' and WebP'}. The originals stay
+				unchanged.
+			</p>
+		</section>
+		<p class="muted text-sm">
+			Everyone in the album can see the photos, including the time and place saved in them.
 		</p>
 	{/if}
 
-	{#if errorMessage}
-		<p class="text-sm text-error">{errorMessage}</p>
-	{/if}
+	{#if upload.error}<p role="alert" class="text-error">{upload.error}</p>{/if}
 
-	{#if logEntries.length > 0}
-		<div class="collapse-arrow collapse border border-base-300">
-			<input type="checkbox" bind:checked={logOpen} />
-			<div class="collapse-title flex items-center gap-2 text-sm font-medium">
-				<ChevronDown class="size-4" /> Upload log ({logEntries.length})
-			</div>
-			<div class="collapse-content">
-				<ul class="flex flex-col gap-1.5 text-sm">
-					{#each logEntries as entry, i (i)}
-						<li class="flex items-start gap-2">
-							{#if entry.status === 'success'}
-								<Check class="mt-0.5 size-4 shrink-0 text-success" />
-							{:else if entry.status === 'skipped'}
-								<Check class="mt-0.5 size-4 shrink-0 text-base-content/40" />
-							{:else}
-								<X class="mt-0.5 size-4 shrink-0 text-error" />
-							{/if}
-							<span class="flex flex-col">
-								<span class="break-all">{entry.name}</span>
-								<span class="text-xs text-base-content/60">{entry.detail}</span>
-							</span>
-						</li>
-					{/each}
-				</ul>
-			</div>
-		</div>
-	{/if}
-
-	{#if conflicts.length > 0}
+	{#if upload.problems.length > 0}
 		<section class="flex flex-col gap-3">
-			<h2 class="text-lg font-medium">Name conflicts</h2>
-			<p class="text-sm text-base-content/60">
-				These photos are already in the album under a different name. Which name should we keep?
-			</p>
-			{#each conflicts as conflict (conflict.photoId)}
-				<div class="flex flex-col gap-2 rounded border border-base-300 p-3">
-					<div class="flex gap-2">
-						<button
-							type="button"
-							class="btn btn-sm flex-1"
-							onclick={() => resolveConflict(conflict, conflict.existingName)}
-						>
-							<Check class="size-4" /> Keep "{conflict.existingName}"
-						</button>
-						<button
-							type="button"
-							class="btn btn-sm flex-1"
-							onclick={() => resolveConflict(conflict, conflict.newName)}
-						>
-							<Check class="size-4" /> Use "{conflict.newName}"
-						</button>
-					</div>
-				</div>
-			{/each}
+			<h2 class="section-title">
+				{plural(upload.problems.length, 'photo')} could not be added
+			</h2>
+			<ul class="flex flex-col divide-y divide-base-300 border-y border-base-300">
+				{#each upload.problems as problem, i (i)}
+					<li class="flex flex-col py-2.5">
+						<span class="font-medium break-all">{problem.name}</span>
+						<span class="muted text-sm">{problem.reason}</span>
+					</li>
+				{/each}
+			</ul>
+			{#if upload.retryable.length > 0 && !upload.busy}
+				<button
+					type="button"
+					class="btn self-start btn-secondary"
+					onclick={() => void upload.start(upload.retryable)}
+					>Try {plural(upload.retryable.length, 'photo')} again</button
+				>
+			{/if}
 		</section>
 	{/if}
 
-	<a
-		href={resolve('/albums/[id]', { id: String(data.album.id) })}
-		class="link link-hover flex items-center gap-1 self-start text-sm text-base-content/60"
-	>
-		<ArrowLeft class="size-4" /> Back to album
-	</a>
-</div>
+	{#if upload.conflicts.length > 0 && !upload.busy}
+		<section class="flex flex-col gap-3">
+			<h2 class="section-title">Same photo, different name</h2>
+			<p class="muted">
+				{plural(upload.conflicts.length, 'photo is', 'photos are')} already in the album under another
+				name. Which name should {upload.conflicts.length === 1 ? 'it' : 'they'} have?
+			</p>
+			{#if upload.conflicts.length > 1}
+				<button type="button" class="btn self-start btn-secondary" onclick={keepAllNames}
+					>Keep all names as they are</button
+				>
+			{/if}
+			<ul class="flex flex-col divide-y divide-base-300 border-y border-base-300">
+				{#each upload.conflicts as conflict (conflict.photoId)}
+					<li class="grid grid-cols-2 gap-2 py-3">
+						{#each [{ name: conflict.existingName, hint: 'Name in the album' }, { name: conflict.newName, hint: 'New name' }] as option (option.hint)}
+							<button
+								type="button"
+								class="btn h-auto min-w-0 flex-col items-start gap-0 py-2 text-left btn-secondary"
+								onclick={() => resolveConflict(conflict, option.name)}
+							>
+								<span class="muted text-xs font-normal">{option.hint}</span>
+								<span class="w-full break-all">{option.name}</span>
+							</button>
+						{/each}
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+</Page>

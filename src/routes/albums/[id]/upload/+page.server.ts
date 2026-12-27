@@ -1,22 +1,13 @@
-import { error, redirect } from '@sveltejs/kit';
-import { db } from '#lib/server/db/index.js';
-import { albums } from '#lib/server/db/schema.js';
-import { eq } from 'drizzle-orm';
-import { canContribute, getAlbumRole } from '#lib/server/albums.js';
+import { error } from '@sveltejs/kit';
+import { canContribute, requireAlbumAccess } from '#lib/server/albums.js';
+import { requireUser } from '#lib/server/requireUser.js';
+import { heicSupported } from '#lib/server/storage.js';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ params, locals }) => {
-	if (!locals.user) redirect(303, '/login');
+export const load: PageServerLoad = async (event) => {
+	const user = requireUser(event);
+	const { album, role } = await requireAlbumAccess(Number(event.params.id), user.email);
+	if (!canContribute(role)) error(403, 'You may not add photos to this album');
 
-	const albumId = Number(params.id);
-	if (!Number.isInteger(albumId)) error(404, 'Album not found');
-
-	const [album, role] = await Promise.all([
-		db.query.albums.findFirst({ where: eq(albums.id, albumId) }),
-		getAlbumRole(albumId, locals.user.email)
-	]);
-	if (!album) error(404, 'Album not found');
-	if (!canContribute(role)) error(403, 'No upload access to this album');
-
-	return { album };
+	return { album: { id: album.id, name: album.name }, heicSupported };
 };
