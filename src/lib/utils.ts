@@ -2,6 +2,12 @@ export function clamp(value: number, min: number, max: number): number {
 	return Math.min(max, Math.max(min, value));
 }
 
+// The proportions of a photo in a .sheet. Panoramas and very tall photos are cropped a little there,
+// because they would take a whole row or become too narrow to press.
+export function sheetRatio({ width, height }: { width: number; height: number }): number {
+	return clamp(width / Math.max(height, 1), 0.6, 2.2);
+}
+
 // "1 photo", "12 photos"
 export function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
 	return `${count.toLocaleString('en')} ${count === 1 ? singular : pluralForm}`;
