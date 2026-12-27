@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import { ArrowLeft } from '@lucide/svelte';
-	import LegalLinks from '#lib/components/LegalLinks.svelte';
+	import Logo from '#lib/components/Logo.svelte';
+	import SiteLinks from '#lib/components/SiteLinks.svelte';
 	import type { LayoutData } from './$types';
 
 	let { data, children }: { data: LayoutData; children: import('svelte').Snippet } = $props();
@@ -11,21 +11,27 @@
 	<meta name="robots" content="noindex, follow" />
 </svelte:head>
 
-<div class="mx-auto flex min-h-full max-w-2xl flex-col gap-6 p-6">
-	<a
-		href={data.user ? resolve('/profile') : resolve('/login')}
-		class="link link-hover flex items-center gap-1 self-start text-sm text-base-content/60"
-	>
-		<ArrowLeft class="size-4" />
-		{data.user ? 'Back to profile' : 'Back to sign in'}
-	</a>
+<header class="mx-auto flex h-18 max-w-2xl items-center justify-between px-5">
+	<a href={resolve('/')} aria-label="Yangle, home" class="rounded-field"><Logo /></a>
+	{#if data.user}
+		<a href={resolve('/albums')} class="btn btn-secondary">Your albums</a>
+	{:else}
+		<a href={resolve('/login')} class="btn btn-secondary">Sign in</a>
+	{/if}
+</header>
 
+<main class="mx-auto max-w-2xl px-5 pt-6 pb-14">
 	<article class="legal">
 		{@render children()}
 	</article>
+</main>
 
-	<LegalLinks />
-</div>
+<footer
+	class="mx-auto max-w-2xl px-5"
+	style="padding-bottom: calc(env(safe-area-inset-bottom) + 1.5rem)"
+>
+	<div class="border-t border-base-300 pt-4"><SiteLinks /></div>
+</footer>
 
 <style>
 	.legal {
@@ -33,13 +39,16 @@
 		overflow-wrap: break-word;
 	}
 	.legal :global(h1) {
-		font-size: 1.5rem;
-		font-weight: 600;
+		font-size: 2.25rem;
+		line-height: 1.1;
+		font-weight: 700;
+		letter-spacing: -0.025em;
 	}
 	.legal :global(h2) {
-		margin-top: 2rem;
-		font-size: 1.125rem;
-		font-weight: 600;
+		margin-top: 2.5rem;
+		font-size: 1.25rem;
+		font-weight: 650;
+		letter-spacing: -0.01em;
 	}
 	.legal :global(:is(p, ul, address)) {
 		margin-top: 0.75rem;

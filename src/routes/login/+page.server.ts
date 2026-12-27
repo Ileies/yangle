@@ -9,8 +9,9 @@ import { LOGIN_CODE_LENGTH } from '#lib/constants.js';
 import type { Actions, PageServerLoad } from './$types';
 
 const ERROR_MESSAGES: Record<string, string> = {
-	missing: 'Missing login link. Request a new one below.',
-	invalid: 'That link is invalid or has expired. Request a new one below.'
+	missing: 'That link was incomplete. Enter your email address to get a new one.',
+	invalid:
+		'That link has already been used or has expired. Enter your email address to get a new one.'
 };
 
 export const load: PageServerLoad = async ({ locals, url }) => {
@@ -21,6 +22,7 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	return {
 		error: (error && ERROR_MESSAGES[error]) || rizinosErrorMessage(url.searchParams.get('rizinos')),
 		redirectTo,
+		joining: redirectTo?.startsWith('/invite/') ?? false,
 		rizinosEnabled
 	};
 };
@@ -41,14 +43,15 @@ export const actions: Actions = {
 		const link = await createMagicLink(email, redirectTo);
 		if (!link) {
 			return fail(429, {
-				error: 'Please wait a minute before requesting another link.',
+				error:
+					'We sent you a code less than a minute ago. Wait a moment before asking for another one.',
 				email,
 				redirectTo
 			});
 		}
 		await sendMagicLinkEmail(email, link.token, link.code);
 
-		return { sent: true, email };
+		return { sent: true, email, redirectTo };
 	},
 
 	code: async ({ request, cookies }) => {
@@ -71,7 +74,7 @@ export const actions: Actions = {
 			return fail(400, {
 				sent: true,
 				email,
-				codeError: 'That code is wrong or has expired. Request a new login link to try again.'
+				codeError: 'That code is wrong or has expired. Check it, or ask for a new one.'
 			});
 		}
 

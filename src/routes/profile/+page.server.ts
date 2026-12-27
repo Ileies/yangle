@@ -7,16 +7,17 @@ import {
 	rizinosErrorMessage,
 	startRizinosLogin
 } from '#lib/server/rizinos.js';
+import { requireUser } from '#lib/server/requireUser.js';
 import { SESSION_COOKIE } from '#lib/constants.js';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, url }) => {
-	if (!locals.user) redirect(303, '/login');
+export const load: PageServerLoad = async (event) => {
+	const user = requireUser(event);
 
-	const connection = await getRizinosConnection(locals.user.email);
-	const result = url.searchParams.get('rizinos');
+	const connection = await getRizinosConnection(user.email);
+	const result = event.url.searchParams.get('rizinos');
 	return {
-		user: locals.user,
+		user,
 		rizinos: {
 			enabled: rizinosEnabled,
 			connectedAt: connection?.connectedAt ?? null,
