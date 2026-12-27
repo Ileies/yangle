@@ -8,18 +8,22 @@
 	import { AlbumDecisions } from '#lib/albumPhotos.svelte.js';
 	import { api } from '#lib/api.js';
 	import DecisionButtons from '#lib/components/DecisionButtons.svelte';
+	import Magpie from '#lib/components/Magpie.svelte';
 	import Mark from '#lib/components/Mark.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import PhotoThumb from '#lib/components/PhotoThumb.svelte';
 	import PhotoViewer from '#lib/components/PhotoViewer.svelte';
+	import PrintFan from '#lib/components/PrintFan.svelte';
 	import SortProgress from '#lib/components/SortProgress.svelte';
 	import { confirmAction } from '#lib/confirm.svelte.js';
 	import { DECISION_WORDS } from '#lib/decisionMeta.js';
 	import { refreshOnceSaved } from '#lib/freshness.js';
 	import { nextStep } from '#lib/nextStep.js';
+	import { photoUrl } from '#lib/photoUrls.js';
 	import { toasts } from '#lib/toasts.svelte.js';
+	import { albumTone } from '#lib/tones.js';
 	import { DecisionStatus, type AlbumPhoto } from '#lib/types.js';
-	import { plural } from '#lib/utils.js';
+	import { clamp, plural, sheetRatio } from '#lib/utils.js';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -42,6 +46,23 @@
 			canContribute: data.canContribute,
 			together: data.together
 		})
+	);
+
+	// The prints next to the title: the best of the album, as far as it is sorted.
+	const RANK: Record<DecisionStatus, number> = {
+		[DecisionStatus.Favorite]: 0,
+		[DecisionStatus.Keep]: 1,
+		[DecisionStatus.Undecided]: 2,
+		[DecisionStatus.Delete]: 3
+	};
+	let best = $derived(
+		data.photos
+			.toSorted((a, b) => RANK[decisions.of(a.id)] - RANK[decisions.of(b.id)])
+			.slice(0, 3)
+			.map((photo) => ({
+				src: photoUrl(photo, 'preview'),
+				ratio: clamp(photo.width / photo.height, 0.66, 1.6)
+			}))
 	);
 
 	// --- filter, part of the address so that it survives a reload and can be linked to
@@ -210,6 +231,9 @@
 	}
 
 	const listNames = new Intl.ListFormat('en', { type: 'conjunction' });
+
+	const MAIN_ACTION = 'btn btn-lg btn-primary max-sm:w-full';
+	const OTHER_ACTION = 'btn btn-lg btn-secondary max-sm:grow max-sm:px-3 max-sm:text-base';
 </script>
 
 <svelte:window onkeydown={(event) => event.key === 'Escape' && selecting && stopSelecting()} />
@@ -225,95 +249,105 @@
 
 <Page
 	title={data.album.name}
+	tone={albumTone(data.album.id)}
 	back={{ href: resolve('/albums'), label: 'Albums' }}
 	width="wide"
 	actions={barActions}
 >
-	<div class="grid gap-6 lg:grid-cols-[1fr_minmax(0,26rem)] lg:items-start lg:gap-10">
-		<div class="flex flex-col gap-5">
-			<div class="flex flex-col gap-1.5">
-				<h1 class="page-title">{data.album.name}</h1>
-				<p class="muted">
-					{data.photos.length === 0
-						? 'No photos yet'
-						: plural(data.photos.length, 'photo')}{#if !data.isOwner}, shared by {data.ownerName}{:else if data.memberCount > 1},
-						shared with {plural(data.memberCount - 1, 'person', 'people')}{/if}
-				</p>
-			</div>
-			<!-- On a phone the icons go above the words, so that three of them fit next to each other. -->
-			<div
-				class="flex gap-2 max-sm:*:h-auto max-sm:*:min-w-0 max-sm:*:flex-1 max-sm:*:flex-col max-sm:*:gap-1 max-sm:*:px-2 max-sm:*:py-2.5"
-			>
-				{#if data.canContribute && step.kind !== 'add-photos'}
-					<a href={resolve('/albums/[id]/upload', { id })} class="btn btn-secondary">
-						<ImagePlus class="size-5" /> Add photos
-					</a>
-				{/if}
-				{#if data.isOwner}
-					<a href={resolve('/albums/[id]/settings', { id })} class="btn btn-secondary">
-						<UserPlus class="size-5" /> Share
-					</a>
-				{/if}
-				{#if kept > 0 && step.kind !== 'download'}
-					<a href={resolve('/albums/[id]/download', { id })} class="btn btn-secondary">
-						<Download class="size-5" /> Download
-					</a>
-				{/if}
-			</div>
-		</div>
+	{#snippet head()}
+		<div class="grid items-center gap-x-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
+			<div class="flex flex-col items-start gap-6">
+				<div class="flex flex-col gap-3">
+					<h1 class="page-title">{data.album.name}</h1>
+					<p>
+						{data.photos.length === 0
+							? 'No photos yet'
+							: plural(data.photos.length, 'photo')}{#if !data.isOwner}, shared by {data.ownerName}{:else if data.memberCount > 1},
+							shared with {plural(data.memberCount - 1, 'person', 'people')}{/if}
+					</p>
+				</div>
 
-		<!-- The one thing to do next. It changes with the album, from adding photos to the download. -->
-		<section class="flex flex-col gap-4 rounded-box bg-base-200 p-5" aria-label="Next step">
-			{#if step.kind === 'add-photos'}
-				<p class="section-title">Start by adding photos.</p>
-				<a href={resolve('/albums/[id]/upload', { id })} class="btn btn-primary">
-					<ImagePlus class="size-5" /> Add photos
-				</a>
-			{:else if step.kind === 'wait-for-photos'}
-				<p class="section-title">Nothing to sort yet.</p>
-				<p class="muted">Once {data.ownerName} or someone else adds photos, they appear here.</p>
-			{:else if step.kind === 'sort'}
-				<p class="section-title">
-					{step.started
-						? `${step.left} of ${data.photos.length} photos left to sort`
-						: `${plural(step.left, 'photo')} to sort`}
-				</p>
-				{#if step.started}<SortProgress {counts} />{/if}
-				<a href={resolve('/albums/[id]/swipe', { id })} class="btn btn-primary">
-					{step.started ? 'Continue sorting' : 'Start sorting'}
-				</a>
-			{:else if step.kind === 'resolve'}
-				<p class="section-title">
-					You disagree on {plural(step.conflicts, 'photo')}.
-				</p>
-				<p class="muted">Decide on them together. The result then counts for everyone.</p>
-				<a href={resolve('/albums/[id]/resolve', { id })} class="btn btn-primary">Decide together</a
-				>
-			{:else if step.kind === 'wait-for-others'}
-				<p class="section-title">You are done.</p>
-				<p class="muted">
-					{listNames.format(step.names)}
-					{step.names.length === 1 ? 'is' : 'are'} still sorting. Photos you disagree on appear here as
-					soon as everyone has decided.
-				</p>
-			{:else if step.kind === 'download'}
-				<p class="section-title">All sorted, {plural(step.photos, 'photo')} kept.</p>
-				<SortProgress {counts} />
-				<a href={resolve('/albums/[id]/download', { id })} class="btn btn-primary">
-					<Download class="size-5" /> Download {plural(step.photos, 'photo')}
-				</a>
+				<!-- The one thing to do next. It changes with the album, from adding photos to the download. -->
+				<section class="flex w-full flex-col gap-4 *:max-w-md" aria-label="Next step">
+					{#if step.kind === 'wait-for-photos'}
+						<p class="text-lg">
+							Once {data.ownerName} or someone else adds photos, you can sort them.
+						</p>
+					{:else if step.kind === 'sort' && step.started}
+						<p class="text-lg font-semibold">{step.left} left to sort</p>
+						<SortProgress {counts} class="h-2.5" />
+					{:else if step.kind === 'resolve'}
+						<p class="text-lg">
+							<strong>You disagree on {plural(step.conflicts, 'photo')}.</strong> Decide on them together,
+							the result then counts for everyone.
+						</p>
+					{:else if step.kind === 'wait-for-others'}
+						<p class="text-lg">
+							<strong>You are done.</strong>
+							{listNames.format(step.names)}
+							{step.names.length === 1 ? 'is' : 'are'} still sorting. Photos you disagree on appear here
+							as soon as everyone has decided.
+						</p>
+					{:else if step.kind === 'download'}
+						<p class="text-lg font-semibold">
+							All sorted, {step.photos} of {data.photos.length} kept
+						</p>
+						<SortProgress {counts} class="h-2.5" />
+					{:else if step.kind === 'nothing-kept'}
+						<p class="text-lg">
+							<strong>All sorted, nothing kept.</strong> Tap a photo below to change your mind.
+						</p>
+					{/if}
+					<!-- On a phone the main action takes the whole width, the others share a row below. -->
+					<div class="flex max-w-none! flex-wrap gap-2.5 pt-2">
+						{#if step.kind === 'add-photos'}
+							<a href={resolve('/albums/[id]/upload', { id })} class={MAIN_ACTION}>
+								<ImagePlus class="size-5" /> Add photos
+							</a>
+						{:else if step.kind === 'sort'}
+							<a href={resolve('/albums/[id]/swipe', { id })} class={MAIN_ACTION}>
+								{step.started ? 'Continue sorting' : `Sort ${plural(step.left, 'photo')}`}
+							</a>
+						{:else if step.kind === 'resolve'}
+							<a href={resolve('/albums/[id]/resolve', { id })} class={MAIN_ACTION}
+								>Decide together</a
+							>
+						{:else if step.kind === 'download'}
+							<a href={resolve('/albums/[id]/download', { id })} class={MAIN_ACTION}>
+								<Download class="size-5" /> Download {plural(step.photos, 'photo')}
+							</a>
+						{/if}
+						{#if data.canContribute && step.kind !== 'add-photos'}
+							<a href={resolve('/albums/[id]/upload', { id })} class={OTHER_ACTION}>
+								<ImagePlus class="size-5" /> Add
+							</a>
+						{/if}
+						{#if data.isOwner}
+							<a href={resolve('/albums/[id]/settings', { id })} class={OTHER_ACTION}>
+								<UserPlus class="size-5" /> Share
+							</a>
+						{/if}
+						{#if kept > 0 && step.kind !== 'download'}
+							<a href={resolve('/albums/[id]/download', { id })} class={OTHER_ACTION}>
+								<Download class="size-5" /> Download
+							</a>
+						{/if}
+					</div>
+				</section>
+			</div>
+			{#if best.length > 0}
+				<PrintFan class="-my-10 h-88 max-lg:hidden" prints={best} />
 			{:else}
-				<p class="section-title">All sorted, nothing kept.</p>
-				<p class="muted">Tap a photo below to change your mind.</p>
+				<div class="ml-auto w-64 max-lg:hidden"><Magpie class="w-full" /></div>
 			{/if}
-		</section>
-	</div>
+		</div>
+	{/snippet}
 
 	{#if data.photos.length > 0}
-		<section class="flex flex-col gap-3" aria-label="Photos">
+		<section class="flex flex-col gap-2" aria-label="Photos">
 			<div
-				class="sticky z-20 -mx-4 flex items-center gap-2 bg-base-100/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6"
-				style="top: calc(env(safe-area-inset-top) + 3.5rem)"
+				class="sticky z-20 -mx-4 -mt-3 flex items-center gap-2 bg-base-100 px-4 py-2 sm:-mx-8 sm:-mt-5 sm:px-8"
+				style="top: env(safe-area-inset-top)"
 			>
 				{#if selecting}
 					<p class="grow font-semibold" aria-live="polite">
@@ -336,7 +370,7 @@
 					>
 						<button
 							type="button"
-							class="btn shrink-0 px-3 sm:px-3.5 {filter ? 'btn-ghost' : 'btn-secondary'}"
+							class="btn shrink-0 px-3 sm:px-4 {filter ? 'btn-ghost' : 'btn-neutral'}"
 							aria-pressed={!filter}
 							onclick={() => show(undefined)}>All</button
 						>
@@ -345,8 +379,8 @@
 								<!-- A phone has no room for all the words. The marks are the ones on the photos. -->
 								<button
 									type="button"
-									class="btn shrink-0 gap-1.5 px-2.5 sm:px-3.5 {filter === status
-										? 'btn-secondary'
+									class="btn shrink-0 gap-1.5 px-2.5 sm:px-4 {filter === status
+										? 'btn-neutral'
 										: 'btn-ghost'}"
 									aria-pressed={filter === status}
 									onclick={() => show(status)}
@@ -358,11 +392,15 @@
 											chip.offsetLeft + chip.offsetWidth - row.offsetLeft - row.clientWidth;
 									}}
 								>
-									<Mark {status} filled class="size-4 {MARK_COLOR[status]}" />
+									<Mark
+										{status}
+										filled
+										class="size-4.5 {filter === status ? '' : MARK_COLOR[status]}"
+									/>
 									<span class={filter === status ? '' : 'max-sm:sr-only'}
 										>{DECISION_WORDS[status].group}</span
 									>
-									<span class="muted font-normal">{groupSize(status)}</span>
+									<span class="font-normal">{groupSize(status)}</span>
 								</button>
 							{/if}
 						{/each}
@@ -376,15 +414,13 @@
 			</div>
 
 			{#if visible.length > 0}
-				<ul
-					class="grid grid-cols-3 gap-1.5 sm:grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] sm:gap-2"
-				>
+				<ul class="sheet [--row:7rem] sm:[--gap:0.5rem] sm:[--row:11rem] xl:[--row:13rem]">
 					{#each visible as photo (photo.id)}
-						<li>
+						<li style:--ratio={sheetRatio(photo)}>
 							<button
 								type="button"
 								id="photo-{photo.id}"
-								class="block w-full scroll-mt-36 scroll-mb-6 touch-manipulation rounded-md select-none [-webkit-touch-callout:none]"
+								class="block size-full scroll-mt-20 scroll-mb-6 touch-manipulation rounded-xs select-none [-webkit-touch-callout:none]"
 								aria-pressed={selecting ? selected.has(photo.id) : undefined}
 								onpointerdown={(event) => onpointerdown(event, photo.id)}
 								{onpointermove}
