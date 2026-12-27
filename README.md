@@ -1,8 +1,8 @@
 # Yangle
 
 Mobile-first, swipe-based photo triage app. Upload an album, swipe through the photos like
-vocabulary flashcards (delete / keep / favorite), optionally share the album with someone else
-to decide solo or jointly, then download the surviving photos as a ZIP.
+vocabulary flashcards (discard / favorite / keep), optionally share the album with someone else
+to decide solo or jointly, then download the photos you kept as a ZIP.
 
 Named after Yang (my girlfriend) + "angle"/"untangle" — also a nod to the yin-yang duality the
 core swipe decision (keep vs. delete) mirrors, which shows up in a couple of deliberate visual
@@ -13,6 +13,9 @@ SQLite app that keeps uploaded photos on local disk.
 
 ## Features
 
+- **Info page** on `/` for everyone who is not signed in: what Yangle does, a sample album to swipe
+  through without an account, and plain answers about what happens to the photos. See
+  [Info page](#info-page).
 - **Passwordless auth** - magic-link email sign-in with a 6-digit code alternative (for signing in
   on a different device than the one the email is read on), revocable sessions. Optionally
   **Login with RizinOS**, see [Login with RizinOS](#login-with-rizinos).
@@ -24,20 +27,22 @@ SQLite app that keeps uploaded photos on local disk.
 - **Burst/near-duplicate resolution** — photos from one upload are gated by capture metadata,
   then verified with dHash, structural similarity, and color similarity. Confirmed bursts are
   resolved via a single-elimination bracket before they reach the swipe deck.
-- **The swipe deck** — full-screen, gesture-driven keep/delete/favorite triage with pinch-zoom,
-  prefetching, orientation handling, in-deck undo, and a durable review list for changing your
-  mind later. See [How it works](#how-it-works) for the design.
+- **The swipe deck**: full-screen, gesture-driven sorting with pinch-zoom, prefetching, undo and
+  saving that survives a lost connection. See [How it works](#how-it-works) for the design.
+- **The album page**: all photos with your decisions on them, filters, changing one or many
+  decisions at any time, a full-screen viewer, and always one suggested next step.
 - **Sharing** — invite by email or shareable link, `contributor` (can upload) vs. `viewer`
   (can only decide) roles, independent or joint (`together`) decision modes. In `together` mode,
   everyone swipes independently and a resolve screen surfaces only the photos where decisions
   disagree, for one final joint call.
-- **Downloads**: a resumable ZIP of everything you kept/favorited, with per-photo badges for
-  already-downloaded / new-since-last-download / not-yet-decided.
+- **Downloads**: a resumable ZIP of everything you kept/favorited, which also says what is new since
+  your last download and how many photos are not sorted yet.
 
 ## Tech stack
 
 - **SvelteKit 3** + **Svelte 5** (runes) on **Bun**
-- **Tailwind CSS 4** + **DaisyUI 5**
+- **Tailwind CSS 4** + **DaisyUI 5** with two themes of its own (`app.css`), and the self-hosted font
+  **Schibsted Grotesk**
 - **Drizzle ORM** over **SQLite** (`bun:sqlite` at runtime — no native `better-sqlite3` build
   needed; see [NixOS notes](#nixos-notes))
 - **`@sveltejs/adapter-bun`** — self-hosted on Bun, matching the "storage is local disk" design
@@ -189,8 +194,10 @@ Node's ESM loader, which doesn't understand the `bun:sqlite` import scheme used 
 - Requests per email are rate-limited (1 minute cooldown, answered with a 429).
 - `redirectTo` (same-origin paths only) round-trips through a `magic_links` column, so e.g.
   `/invite/[token]` can send a visitor through sign-in and back.
-- `POST /logout` ends the current session. `/profile` edits the display name, lists owned and
-  shared albums, and offers "log out everywhere" (`destroyAllSessions()`).
+- Page loads use `requireUser(event)`, which sends visitors to `/login` and back to the page they
+  wanted. `/login` submits the code by itself once it is complete.
+- `POST /logout` ends the current session. `/profile` edits the display name, manages the RizinOS
+  connection and offers "Log out on all devices" (`destroyAllSessions()`).
 
 ### Login with RizinOS
 
@@ -224,22 +231,33 @@ and only in the browser that started it, and lets `openid-client` check the answ
 - After disconnecting, the next login with RizinOS connects the account with that address again.
 - A Yangle account has at most one RizinOS account and the other way round. Disconnecting is always
   safe, because signing in by email keeps working.
-- The session is Yangle's own. Withdrawing the approval at RizinOS doesn't end it, "log out
-  everywhere" does. Changes of the email address at RizinOS don't reach Yangle.
+- The session is Yangle's own. Withdrawing the approval at RizinOS doesn't end it, "Log out on all
+  devices" does. Changes of the email address at RizinOS don't reach Yangle.
 
 ### Albums and upload
 
-- `/` redirects to `/albums` or `/login`. `/albums` lists owned and shared albums,
-  `/albums/new` creates one (name only; decision mode is changed later in settings).
-- **Upload** (`/albums/[id]/upload`): the client computes a `sha256Hex()` per file (same helper
-  on client and server), POSTs the hashes to `/upload/check` and only sends bytes the server
-  doesn't know yet. `storeUpload()` writes the original, a ~1600px WebP preview and a ~320px WebP
-  thumbnail, and computes the content hash (exact dedup) and dHash (near-duplicate clustering).
-  Request bodies and file fields are validated; malformed input returns a clean 400.
+- `/` is the [info page](#info-page), or redirects to `/albums` when signed in. `/albums` puts the
+  newest album with unsorted photos on top, then lists owned and shared albums. `/albums/new`
+  creates one (name only) and goes straight on to the upload.
+- **Album page** (`/albums/[id]`): `nextStep.ts` picks the one thing to do next (add photos, sort,
+  settle disagreements, wait for others, download). Below are all photos in the order of their file
+  names, with filters in the address (`?show=keep`). "Kept" includes the favorites. "Select" or a
+  long press changes many photos at once, and a message offers to undo it. The viewer is a history
+  entry of its own (shallow routing), so the back button closes the photo and not the album.
+  The page data contains names but no email addresses of other members, and no invite token.
+- **Upload** (`/albums/[id]/upload`, `uploadSession.svelte.ts`): the client computes a `sha256Hex()`
+  per file, one after the other to spare the memory of a phone, POSTs the hashes to `/upload/check`
+  and only sends bytes the server doesn't know yet, one file per request. `storeUpload()` writes the
+  original, a ~1600px WebP preview and a ~320px WebP thumbnail, and computes the content hash (exact
+  dedup) and dHash. After the last file, `/upload/finish` groups similar shots. Request bodies and
+  file fields are validated; malformed input returns a clean 400.
 - **Name conflicts**: the same content under a different name prompts which name to keep
   (`/upload/resolve`), the other lands in `photo_name_variants`.
 - **Permissions**: `canContribute(getAlbumRole(...))` guards both upload endpoints and the
-  "Upload" button.
+  "Add photos" button.
+- **Deleting** a photo or an album removes the files too. Files are named after their content, so
+  the same picture in two albums is one file: `deleteFilesOf()` keeps it until the last photo that
+  uses it is gone.
 - **HEIC/HEIF input**: decodable only on supported macOS/Windows hosts; Linux returns a per-file
   error asking for JPEG or PNG. Supported hosts also produce a quality-92 JPEG compatibility
   rendition next to the preserved original. Previously stored originals and renditions stay
@@ -256,7 +274,7 @@ The make-or-break screen; everything else feeds photos into it. The acceptance b
 1. Zoom and swipe are never confused (no phantom swipe while pinching, no stuck panning).
 2. The current card is interactive the instant the deck opens or advances (no spinner on a
    cached photo).
-3. Rotating the phone with the OS rotation lock on changes nothing in the UI.
+3. On a phone held sideways the photo keeps as much room as possible.
 4. A burst of 20 near-identical shots takes one bracket pass, not 20 judgment calls.
 5. Every decision is revisable: nothing here is more permanent than an UPDATE to one `decisions`
    row.
@@ -265,36 +283,36 @@ The make-or-break screen; everything else feeds photos into it. The acceptance b
 those in unresolved duplicate clusters) ordered by `uploadedAt`, as lean `DeckPhoto` payloads.
 `swipeDeck.svelte.ts` holds the session state: `queue` (`queue[0]` is the current card, swiped
 cards are spliced out) and a 20-entry `history` undo stack. Decisions are optimistic: the card
-leaves immediately and `POST /albums/[id]/decisions` fires afterwards as a batch (coalesced every
-~400ms or 5 decisions), with retry and a non-blocking toast on final failure. Reopening the deck
+leaves immediately and `decisionWriter.ts` saves afterwards in batches (every ~400ms or 5
+decisions). It runs one request at a time and only keeps the newest status per photo, so a slow or
+repeated request never overwrites a later undo. Without a connection sorting goes on, a notice says
+so, and everything is saved once it is back. Leaving the deck hands unsaved decisions to
+`freshness.ts`, and the next page loads its data again once they have arrived. Reopening the deck
 resumes where you left off, since `load` filters to undecided photos. The queue is a snapshot:
-photos added by others appear on the next open (live updates belong with the SSE work in
-`TODO.md`).
+photos added by others appear on the next open.
 
-**Components.** `+page.svelte` (owns the deck state, renders `queue[0]` plus 1-2 cards stacked
-behind), `SwipeCard` (gestures, zoom/pan, exit animation), `SwipeButtons` (same decision path as
-gestures), `DuplicateBracket`, and `prefetchQueue.ts` (sequencing logic, independent of any
-component).
+**Components.** `SwipeSession` (owns the deck state, renders `queue[0]` plus the 2 cards behind),
+`SwipeCard` (gestures, zoom/pan, exit animation), `DecisionButtons` (same decision path as
+gestures), `DuplicateBracket`, `SessionSummary`, and `prefetchQueue.ts` (sequencing logic,
+independent of any component). The frame around them is `Stage`, which the joint decisions use too.
 
-**Gestures.** `@use-gesture/vanilla` behind a `use:gesture` action, with an explicit state machine
-(`idle | swiping | panning | pinching` plus scale):
+**Gestures.** `@use-gesture/vanilla` in `SwipeCard`. What a movement means is decided by pure,
+tested functions in `swipeIntent.ts` and `zoom.ts`:
 
-- One finger at `scale === 1` starts `swiping`; the direction (horizontal = delete/keep, up =
-  favorite) locks after the first ~10px. At `scale > 1` it starts `panning`; swipe-dismiss only
-  re-arms once scale is exactly 1. Mode is gated on scale, not heuristics.
+- One finger at `scale === 1` swipes; the direction (left = discard, right = keep, up = favorite)
+  locks after the first ~10px. At `scale > 1` it pans; swiping only re-arms once scale is exactly 1.
+  Mode is gated on scale, not heuristics.
 - Two fingers always win and cancel any swipe in progress (like iOS Photos).
-- Double-tap zooms to ~2.5x at the tap point, and out to 1x with the same spring as a
-  pinch released out of bounds.
-- Dismissal uses `distance > SWIPE_DISMISS_PX || velocity > SWIPE_DISMISS_VELOCITY`; the card
-  tilts proportionally to drag distance. Thresholds live in `constants.ts`.
+- Double-tap zooms to ~2.5x at the tap point, and out to 1x again.
+- A release decides after `SWIPE_DISMISS_PX`, or for a faster flick after `SWIPE_FLICK_MIN_PX`; the
+  card tilts with the drag and shows the mark it is about to get. Thresholds live in `constants.ts`.
 - Zoom model: a single `translate3d(...) scale(...)` on the image (GPU layer, never animating
   width/height/top/left), pinch anchored at the finger midpoint, pan clamped to image bounds with
   rubber-band and spring-back, scale clamped to 1-4 with the same treatment. `touch-action: none`
   on the image, because the gesture library owns all touch interpretation.
 
-**Favorite** is a third exit direction: drag up toward a heart at top-center (it scales and glows
-on approach), or tap the heart. `favorite` is its own enum value, not `keep` plus a flag, so the
-review grid can filter by it. The card shrinks toward the heart on exit.
+**Favorite** is a third exit direction: swipe up or tap the heart. `favorite` is its own enum value,
+not `keep` plus a flag, so the album page can filter by it.
 
 **Latency (server in Germany, viewers possibly in China).** Three image sizes (thumbnail, preview,
 original; originals only at ZIP time). `prefetchQueue.ts` decodes the focused card first, then
@@ -304,34 +322,33 @@ via CSS, serves as the blur-up placeholder until the preview decodes. A failed p
 retry affordance. A CDN/reverse-proxy cache in front of the origin is the biggest remaining lever
 for the transpacific route, but an infra decision outside this repo.
 
-**Orientation.** `orientation.svelte.ts` listens to `screen.orientation`'s `change` event
-(fallback: `matchMedia`), which only fires on a genuine layout change and therefore respects the
-OS rotation lock (accelerometer-based `deviceorientation` was ruled out for that reason). The
-`allowLandscapeRotation` toggle (deck settings, `localStorage`) selects between portrait layout
-with rotating button glyphs (default, camera-app style) and a full landscape layout with
-re-anchored buttons.
+**Orientation.** Plain CSS in `Stage`: on a low landscape screen the buttons move from below the photo
+to its right side. There is no setting. With the rotation lock of the phone on, the browser never
+reports a landscape screen, so nothing changes.
 
-**Undo.** A persistent bottom-corner affordance, not shake-to-undo (too easy to trigger by
-accident), with a one-line reminder ("Undo: deleted IMG_042.jpg"). It pops the last `history`
-entry, re-inserts the photo at `queue[0]` and writes the reverted status through the same batched
-endpoint.
+**Undo.** A persistent button next to the decisions, not between them, and not shake-to-undo (too
+easy to trigger by accident). It pops the last `history` entry, the photo flies back in from where it
+went, and the reverted status goes through the same writer.
 
-**Progress and end states.** `{decided} / {total}` with a thin bar; a dedicated "nothing to swipe"
-state (link to upload for contributors, else review) when the deck opens empty; an end-of-deck
-summary (kept/favorited/deleted) linking to review and the album.
+**Progress and end states.** The number of photos left and a thin bar over the whole album, coloured
+by decision. The end shows the result for the album, the next step (download, or compare with the
+others) and a contact sheet of the photos that were just sorted.
 
-**Accessibility.** Keyboard: `←` delete, `→` keep, `↑` favorite, `⌘/Ctrl+Z` undo, through the same
-decision path as gestures. `SwipeButtons` are real `<button>`s with `aria-label`s, card images get
-`alt={displayName}`, and `prefers-reduced-motion` reduces fly-out/spring/rotation to an opacity
-cross-fade.
+**Accessibility.** Keyboard: `←` discard, `→` keep, `↑` favorite, `Backspace` or `⌘/Ctrl+Z` undo,
+through the same decision path as gestures. Decisions are announced to screen readers, all controls
+are real, labelled buttons, card images get `alt={displayName}`, and `prefers-reduced-motion` reduces
+fly-out/spring/rotation to an opacity cross-fade.
 
 ### Near-duplicate (burst) resolution
 
 Plain swiping is poor for 20 near-identical shots (each feels like a "keep"), so clusters are
 resolved before reaching the deck.
 
-- **Clustering** is scoped to the photos of one upload request, so an old album photo is never
-  reopened by a later scene with a similar layout. EXIF capture time (when both exist),
+- **Clustering** is scoped to the photos of one upload, so an old album photo is never reopened by a
+  later scene with a similar layout. Every file arrives in its own request, therefore the client
+  names the photos it just uploaded to `/upload/finish` at the end, and `groupSimilarShots()` looks at
+  those which this person uploaded within the last day and nobody has sorted yet. It works on the
+  stored thumbnails. EXIF capture time (when both exist),
   orientation and aspect ratio gate candidates; dHash is a cheap prefilter; windowed SSIM over
   normalized luminance and a colour-histogram intersection must both pass. Complete-link
   clustering requires every pair to match, preventing `A ≈ B ≈ C` bridge chains. O(n²) within one
@@ -340,43 +357,49 @@ resolved before reaching the deck.
   new table: its state is derivable from which photos still have `duplicateResolved: false`, so a
   reload recomputes the same bracket. Odd sizes get one bye per round; rounds greedily pair the
   closest dHash fingerprints.
-- **UI** (`DuplicateBracket.svelte`): a split-screen with a draggable divider (drag toward the
-  photo to discard; tap on either half also works). Losers get a `delete` decision immediately
-  via the normal decisions path (revisable later), the last survivor gets
-  `duplicateResolved: true`. Progress spans the phase ("Round 2 of 3 · burst 4 of 7"), and
-  "keep both" is supported.
+- **UI** (`DuplicateBracket.svelte`, `CompareSlider.svelte`): two photos on top of each other with a
+  divider to drag for comparing, and the buttons "Keep left", "Keep both" and "Keep right". Dragging
+  never decides anything. Losers get a `delete` decision immediately via the normal decisions path
+  (revisable later), the last survivor gets `duplicateResolved: true`. The bar says which group it is
+  and how many of its photos are left.
 - **Handoff**: resolved survivors and "keep both" pairs are appended to the live deck queue
   without a reload.
 
-### Decisions and the review list
+### Decisions
 
 Swiping upserts the `decisions` row for `(photoId, currentUser)`; the batched deck writes and
-in-deck undo are both callers of that one upsert. `/albums/[id]/review` groups all photos by
-current decision (deleted / kept / favorited / undecided) and lets any decision, including
-bracket losers, be flipped after the fact. This is the durable, cross-session undo; in-deck undo
-is a same-session convenience on top.
+in-deck undo are both callers of that one upsert. The album page shows every photo with its current
+decision and lets any of them, including bracket losers, be changed after the fact, one by one in the
+viewer or many at once. This is the durable, cross-session undo; in-deck undo is a same-session
+convenience on top. `/albums/[id]/review`, a page of its own in the past, redirects there.
+
+**Words.** `decisionMeta.ts` holds the wording. "Discard" is the personal mark that can be taken back
+(stored as `status: delete`). "Delete" always means removing a photo from the album for everyone, and
+is the only one that asks for confirmation. Whatever can be undone offers "Undo" instead.
 
 ### Sharing and permissions
 
 - Invite by email (`album_shares` row; unknown addresses get a placeholder `users` row) or by
-  shareable link (`/invite/[token]`). Roles: `contributor` (add photos) and `viewer` (decide only).
-- `/albums/[id]/settings` (owner only): shares list, email invite, invite link, decision-mode
-  radio, delete-album danger zone. Deleting an album cascades through the FKs and also removes its
+  shareable link (`/invite/[token]`). Roles: `contributor` (add and delete photos) and `viewer`
+  (decide only). The invite page shows the name of the album and of its owner before signing in, so
+  that people know what they are asked to join.
+- `/albums/[id]/settings` (owner only): members and their roles, email invite (it says so if the
+  email could not be sent), invite link, decision mode, name, deleting the album. Deleting an album cascades through the FKs and also removes its
   files under `storage/`. Revoking a share leaves that user's `decisions` alone so access can be
   re-granted without losing their swipes.
 - `independent` mode: everyone has their own `decisions` rows, no coordination.
 - `together` mode with `swipe-all-then-resolve`: everyone swipes independently, then
   `/albums/[id]/resolve` (`server/conflicts.ts#listConflicts`) shows only photos where every
   participant has a real decision and they don't all agree. One pick overwrites every
-  participant's row (`applyDecisionToAll`), which removes it from the conflict list.
-- API endpoints live under dedicated subpaths (`shares/`, `invite-link/`, `decision-mode/`,
+  participant's row (`applyDecisionToAll`), which removes it from the conflict list. Votes are shown
+  by name, and everyone sees who still has photos to sort (`unsortedPerMember`).
+- API endpoints live under dedicated subpaths (`shares/`, `invite-link/`, `decision-mode/`, `name/`,
   `delete/`, `resolve/apply/`), never beside a page (see the route-collision gotcha below).
 
 ### Downloads
 
-- `/albums/[id]/download` lists the user's kept/favorited photos (deleted ones are excluded) with
-  per-photo badges (already downloaded / new since last download / not yet decided). The user
-  picks `?format=original|compatible` when a HEIC compatibility rendition exists.
+- `/albums/[id]/download` shows the user's kept/favorited photos with the size of the ZIP, marks what
+  is new since the last download, and says how many photos are not sorted yet. The user picks `?format=original|compatible` when a HEIC compatibility rendition exists.
 - `/download/zip` builds a ZIP with `fflate` (pure JS, no native binary), writing chunks to a temp
   file under `storage/zips`, renaming it into place and redirecting to the stable
   `/download/zip/[batchId]`. That route supports `HEAD`, `Range` and `If-Range` with a known
@@ -387,10 +410,18 @@ is a same-session convenience on top.
   allowed ("new" is a badge, not a filter).
 - Duplicate display names within one ZIP get the photo id appended before the extension.
 
+### Info page
+
+`InfoPage.svelte` is what people see on `/` before they sign in, and on `/about` at any time. It lets
+them try the real `SwipeCard` and `CompareSlider` with sample photos (`src/lib/demo/`, sources in its
+`CREDITS.md`); nothing of that is sent or stored. Its answers about data are short versions of the
+privacy page, so the two have to agree. The name of the operator is only on the legal pages, which
+are kept out of search engines on purpose. `static/og.jpg` is the preview image for shared links.
+
 ### Privacy page and imprint
 
 `/privacy` and `/imprint` (`src/routes/(legal)/`) are readable without signing in and linked from
-the login, invite and profile pages (`LegalLinks.svelte`). The privacy text describes what the code
+the info, login, invite and profile pages (`SiteLinks.svelte`). The privacy text describes what the code
 really does, so update it, including its date, in the same change whenever stored, visible or sent
 data changes: tables, files, cookies, browser storage, emails, external links, server logs, or what
 deletion removes.
@@ -399,7 +430,7 @@ deletion removes.
 
 The core design decision: nothing is ever deleted from the database when a user "deletes" a
 photo from their own perspective — `decisions` just gets a row with `status: delete`, keyed per
-`(photo, user)`. That single choice is what makes in-deck undo, the durable review list, and
+`(photo, user)`. That single choice is what makes in-deck undo, changing decisions later, and
 independent-vs-together sharing all fall out of the same table for free, instead of needing
 separate mechanisms.
 
@@ -429,11 +460,17 @@ src/
     constants.ts        — app-wide constants (timeouts, image sizes, gesture thresholds)
     types.ts             — shared enums/types (DecisionStatus, AlbumRole, ...)
     utils.ts              — small pure helpers used across client+server (hashing, formatting)
-    state.svelte.ts     — app-wide shared reactive state (Svelte 5 runes)
-    swipeDeck.svelte.ts — swipe-deck-scoped reactive state (queue/history/undo)
-    prefetchQueue.ts      — preview-image prefetch sequencing for the swipe deck
-    orientation.svelte.ts — device-rotation-vs-lock detection
-    components/          — Svelte components (SwipeCard, SwipeButtons, DuplicateBracket, ...)
+    decisionMeta.ts      - the words for decisions, and counting them
+    api.ts               - requests from the browser to this app's endpoints
+    nextStep.ts          - the one thing to do next in an album
+    swipeIntent.ts, zoom.ts - what a gesture means, as pure functions
+    decisionWriter.ts    - saves decisions in batches, with retries
+    freshness.ts         - reloads page data after decisions that were still being saved
+    toasts.svelte.ts, confirm.svelte.ts - app-wide messages and confirmation dialog
+    swipeDeck.svelte.ts, albumPhotos.svelte.ts, uploadSession.svelte.ts - state of one page each
+    prefetchQueue.ts     - preview-image prefetch sequencing for the swipe deck
+    demo/                - sample photos of the info page
+    components/          - Page and Stage (the two page frames), SwipeCard, PhotoViewer, ...
     server/
       db/
         schema.ts        — Drizzle schema
@@ -462,8 +499,19 @@ page in the same directory (API endpoints live in a dedicated subpath, e.g.
 
 ## Design language
 
-The core interaction (binary keep-or-delete decision) is a yin-yang metaphor, so a couple of
-deliberate visual nods reinforce it without turning the UI kitschy: the near-duplicate
+Think of a contact sheet and a grease pencil: quiet, neutral surfaces, and marks on the photos.
+
+- **Colour means something.** Green keeps, red discards or warns, gold is a favorite, blue is a
+  selection. Everything else is neutral, buttons included, so that the photos bring the colour. The
+  themes in `app.css` define these as `keep`, `discard` and `favorite`, for light and dark.
+- **The same three marks everywhere** (`Mark.svelte`): on buttons, thumbnails, filters and votes.
+- **Two frames.** `Page` for lists and forms, following the colour scheme of the device. `Stage` for one
+  photo at a time, always dark and full screen, with the controls in reach of the thumb.
+- **One main action per screen**, in the primary colour.
+- **Plain words** that say what happens. See "Words" under [Decisions](#decisions).
+
+The core interaction (binary keep-or-discard decision) is a yin-yang metaphor, so one
+deliberate visual nod reinforces it without turning the UI kitschy: the near-duplicate
 resolution screen's split-screen divider is a curved S-line (literally the yin-yang boundary
 shape), not a straight one; its midpoint follows the drag and its control points scale with the
 drag offset instead of flattening at the extremes. Deliberately kept to just this one spot for the

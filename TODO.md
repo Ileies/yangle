@@ -10,15 +10,15 @@ oversights. See `CLAUDE.md` for operational gotchas when working in this repo.
       orientation, preview/thumbnail generation, and compatibility (JPEG) downloads. General
       Bun.Image functionality has been tested by the user, these targeted cases have not.
 - [ ] **HEIC decode performance** on a supported macOS/Windows host under real upload volume.
-- [ ] **Swipe deck on real devices** (a mid-range Android and an iPhone; devtools emulation does not
-      reproduce touch timing quirks or memory pressure). Only API-level behavior has been verified
-      so far, never real gesture feel (pinch/pan/swipe, direction lock).
-  - Orientation matrix, on both platforms:
-    - OS rotation lock ON, rotate, landscape toggle OFF: zero UI change.
-    - OS rotation lock ON, rotate, landscape toggle ON: zero UI change (the case a naive
-      `deviceorientation` implementation gets wrong).
-    - OS rotation lock OFF, rotate, toggle OFF: only button glyphs rotate.
-    - OS rotation lock OFF, rotate, toggle ON: full landscape layout.
+- [ ] **Gestures on real devices** (a mid-range Android and an iPhone; emulation does not reproduce
+      touch timing quirks or memory pressure). Swiping, pinching, panning, direction lock and undo
+      have been checked with emulated touch input in Chrome, never for real gesture feel. The same
+      goes for the photo viewer (leafing, pulling down to close), the comparison slider, the long
+      press on the album page, and the sample deck on the info page.
+  - Orientation: with the rotation lock on nothing changes, without it the buttons of the deck move
+    to the right side of a phone held sideways.
+  - Uploading a few hundred photos from a phone: memory while checking them, and whether the screen
+    stays on (wake lock).
   - Performance targets:
     - Card-to-card advance under 100ms on a mid-range Android when the next preview is prefetched
       (otherwise the blur-up thumbnail shows immediately, never a blank frame).
@@ -40,7 +40,8 @@ oversights. See `CLAUDE.md` for operational gotchas when working in this repo.
 
 - Read-only "merge view" for `independent` albums showing where participants agree (a diff query
   over `decisions`, no new mechanism).
-- Before/after comparison in the review list beyond the current badge/filter view.
+- Deleting your account and the ZIP files in the app. The info and privacy pages ask people to write an
+  email for that.
 
 ## Decided against (2026-12-24)
 

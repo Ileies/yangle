@@ -24,8 +24,8 @@ gotchas and conventions that aren't obvious from the code itself.
 
 - `bun run check` (types) and `bun run lint` (prettier + eslint) must be clean.
 - `bun test` runs the unit tests (`*.test.ts` next to the code: burst similarity, duplicate
-  pairing, byte ranges, download format, image names, photo URLs, storage directories). They
-  only cover pure logic. Add one when you touch that kind of code. Nothing automated covers
+  pairing, byte ranges, download format, image names, photo URLs, storage directories, swipe
+  direction, zoom, saving decisions, next step of an album). They only cover pure logic. Add one when you touch that kind of code. Nothing automated covers
   routes, the database, or swipe-deck gestures yet (see `TODO.md`).
 - `check` and `lint` do **not** catch routing bugs: SvelteKit's route-collision behavior (below)
   is invisible to both. Before calling any route-touching change done, hit it with `curl`
@@ -60,8 +60,9 @@ Foreign keys are enabled explicitly (`PRAGMA foreign_keys = ON` in `server/db/in
 constructed, keep that pragma; without it every `onDelete: cascade` in `schema.ts` silently
 becomes a no-op instead of an error, which is a much worse failure mode (orphaned rows, not a
 crash) to debug later. Cascades only cover rows, not files: removing photos or albums must also
-delete their files on disk via `deleteStoredFiles` in `storage.ts` (as `deletePhotos` and
-`deleteAlbum` do).
+delete their files on disk via `deleteFilesOf` in `photos.ts` (as `deletePhotos` and `deleteAlbum`
+do). Never call `deleteStoredFiles` directly: the same picture in two albums is one file on disk,
+and `deleteFilesOf` keeps it as long as another photo uses it.
 
 Schema changes go through Drizzle migrations: edit `src/lib/server/db/schema.ts`, then
 `bun run db:generate` (writes a new file under `drizzle/`) and `bun run db:migrate` (applies
@@ -73,17 +74,18 @@ file.
 
 - **Decisions are never destructive.** A photo "delete" is a `decisions` row with
   `status: 'delete'`, never a row deletion. This is deliberate and is what several features
-  (in-deck undo, the review list, independent-vs-together sharing) are built on top of for
-  free. Don't introduce a second, actually-destructive delete path for photo _decisions_
+  (in-deck undo, changing decisions later, independent-vs-together sharing) are built on top of for
+  free. In the interface it is called "Discard"; "Delete" is only used for the permanent kind. Don't introduce a second, actually-destructive delete path for photo _decisions_
   (permanent photo deletion via `deletePhotos` in `photos.ts` is a different, intentionally
   destructive operation: contributors/owners removing a photo from the album entirely, not a
   per-user decision).
 - **Lean wire payloads for the swipe deck.** `DeckPhoto` (in `types.ts`) ships only what the
   client needs, not the full DB row. The swipe deck's `load` can ship a few hundred photos in
   one response, so this matters.
-- **One state file per reactive scope**, not one global grab-bag: `state.svelte.ts` is
-  app-wide, `swipeDeck.svelte.ts` only exists while the deck is mounted. Follow this split
-  rather than adding unrelated state to either file.
+- **One state file per reactive scope**, not one global grab-bag: `toasts.svelte.ts` and
+  `confirm.svelte.ts` are app-wide, `swipeDeck.svelte.ts` only exists while the deck is mounted,
+  `albumPhotos.svelte.ts` and `uploadSession.svelte.ts` belong to one page each. Follow this split
+  rather than adding unrelated state to any of them.
 - **Validate request input.** Album endpoints parse JSON bodies via `jsonBody.ts` and
   `/upload/submit` checks its file fields; malformed input must return a clean 400, never a 500.
 - **Commit style**: small, thematic commits (`feat: add album creation and listing`, one
