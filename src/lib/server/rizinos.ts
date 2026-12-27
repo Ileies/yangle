@@ -2,9 +2,12 @@
 // `openid-client` does the protocol, this file decides which Yangle account a RizinOS user gets:
 //
 //  - Known (issuer, subject): the account it is connected to.
-//  - Unknown, with a proven email address that has no account here: a new account.
-//  - Anybody else has to sign in by email and connect RizinOS from the profile. Never match an
-//    existing account by email: an address can change hands, (issuer, subject) can't.
+//  - Unknown, with a proven email address: the account with that address, created if there is
+//    none. It is connected from then on. This trusts RizinOS to vouch for addresses, which is fine
+//    because both apps have the same owner. Don't copy it for another provider.
+//  - Anybody else has to sign in by email and connect RizinOS from the profile. That includes an
+//    address whose account is connected to another RizinOS user: the address may have changed
+//    hands, (issuer, subject) can't.
 import * as oidc from 'openid-client';
 import { and, eq, gt, lte } from 'drizzle-orm';
 import type { Cookies } from '@sveltejs/kit';
@@ -29,11 +32,10 @@ const ERROR_MESSAGES = {
 	failed: 'The login with RizinOS did not work. Try again or sign in by email.',
 	unverified:
 		'RizinOS has not verified your email address. Sign in by email, then connect RizinOS in your profile.',
-	exists:
-		'You already have a Yangle account with this email address. Sign in by email, then connect RizinOS in your profile.',
 	signedOut: 'You were signed out in the meantime. Sign in, then connect RizinOS again.',
 	taken: 'That RizinOS account is already connected to another Yangle account.',
-	connected: 'Your account is already connected to another RizinOS account. Disconnect it first.'
+	connected:
+		'Your Yangle account is already connected to another RizinOS account. Sign in by email, then disconnect that one in your profile.'
 } as const;
 
 export type RizinosError = keyof typeof ERROR_MESSAGES;
@@ -172,7 +174,8 @@ export async function finishRizinosLogin(
 			await oidc.fetchUserInfo(config, tokens.access_token, sub)
 		);
 		if (!account) return failed('unverified');
-		if (!createAccount(iss, sub, account)) return failed('exists');
+		const error = openAccount(iss, sub, account);
+		if (error) return failed(error);
 		return { type: 'signedIn', email: account.email, redirectTo: login.redirectTo };
 	} catch (error) {
 		if (error instanceof oidc.AuthorizationResponseError && error.error === 'access_denied') {
@@ -191,22 +194,14 @@ function findAccount(issuer: string, subject: string) {
 		.get();
 }
 
-/** Returns false, and changes nothing, if the address already has an account. */
-function createAccount(issuer: string, subject: string, account: NewAccount): boolean {
-	return db.transaction((tx) => {
-		const now = Date.now();
-		const created = tx
-			.insert(users)
-			.values({ ...account, createdAt: now })
-			.onConflictDoNothing()
-			.returning()
-			.get();
-		if (!created) return false;
-		tx.insert(rizinosAccounts)
-			.values({ issuer, subject, email: account.email, connectedAt: now })
-			.run();
-		return true;
-	});
+// Connects the account with this address, which is created if there is none. An existing account
+// keeps its display name.
+function openAccount(issuer: string, subject: string, account: NewAccount): RizinosError | null {
+	db.insert(users)
+		.values({ ...account, createdAt: Date.now() })
+		.onConflictDoNothing()
+		.run();
+	return connect(issuer, subject, account.email);
 }
 
 function connect(issuer: string, subject: string, email: string): RizinosError | null {
