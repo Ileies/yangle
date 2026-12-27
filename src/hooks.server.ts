@@ -14,11 +14,11 @@ export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.user = token ? await getSessionUser(token) : null;
 
 	return resolve(event, {
-		// The font of all interface text is fetched right away, so the page doesn't reflow once it
-		// arrives. Its files for other scripts are only loaded when a name needs them.
+		// The two fonts of the interface are fetched right away, so the page doesn't reflow once they
+		// arrive. Their files for other scripts are only loaded when a name needs them.
 		preload: ({ type, path }) =>
 			type === 'js' ||
 			type === 'css' ||
-			(type === 'font' && path.includes('schibsted-grotesk-latin-wght-normal'))
+			(type === 'font' && /special-gothic-(latin-wght|expanded-one-latin-400)-normal/.test(path))
 	});
 };

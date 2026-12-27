@@ -23,7 +23,8 @@
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
-		"@fontsource-variable/schibsted-grotesk": "^6.0.1",
+		"@fontsource-variable/special-gothic": "^6.0.0",
+		"@fontsource/special-gothic-expanded-one": "^6.0.0",
 		"@libsql/client": "^0.17.4",
 		"@lucide/svelte": "^1.34.0",
 		"@sveltejs/adapter-bun": "^1.0.0",

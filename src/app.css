@@ -1,42 +1,47 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/schibsted-grotesk';
+@import '@fontsource-variable/special-gothic';
+@import '@fontsource/special-gothic-expanded-one';
 
 @plugin 'daisyui' {
 	themes: false;
 }
 
-/* Neutral surfaces, so that the photos bring the colour. Colour in the interface always means
-   something: green keeps, red discards (or warns), gold is a favorite, blue is a selection. */
+/* A phone held sideways, where height is what is missing. */
+@custom-variant sideways (@media (orientation: landscape) and (height < 32rem));
+
+/* Ink on white paper. The colour comes from the photos and from the paper colours in tones.ts,
+   which fill whole areas. The corners tell what a thing is: photos and paper have corners,
+   everything you can press is round. */
 @plugin 'daisyui/theme' {
 	name: 'light';
 	default: true;
 	color-scheme: light;
-	--color-base-100: oklch(99.2% 0.002 255);
-	--color-base-200: oklch(96.4% 0.004 255);
-	--color-base-300: oklch(90.5% 0.008 255);
-	--color-base-content: oklch(23% 0.016 262);
-	--color-primary: oklch(23% 0.016 262);
-	--color-primary-content: oklch(99% 0 0);
-	--color-secondary: oklch(91.5% 0.009 255);
-	--color-secondary-content: oklch(23% 0.016 262);
-	--color-accent: oklch(52% 0.2 262);
-	--color-accent-content: oklch(99% 0 0);
-	--color-neutral: oklch(27% 0.016 262);
-	--color-neutral-content: oklch(98% 0.002 255);
-	--color-info: oklch(52% 0.2 262);
-	--color-info-content: oklch(99% 0 0);
-	--color-success: oklch(53% 0.14 155);
-	--color-success-content: oklch(99% 0 0);
-	--color-warning: oklch(66% 0.155 68);
-	--color-warning-content: oklch(20% 0.04 70);
-	--color-error: oklch(55% 0.21 27);
-	--color-error-content: oklch(99% 0 0);
+	--color-base-100: #ffffff;
+	--color-base-200: #edf2f4;
+	--color-base-300: #d3dde1;
+	--color-base-content: #17252c;
+	--color-primary: #17252c;
+	--color-primary-content: #ffffff;
+	--color-secondary: #edf2f4;
+	--color-secondary-content: #17252c;
+	--color-accent: #d23c20;
+	--color-accent-content: #ffffff;
+	--color-neutral: #17252c;
+	--color-neutral-content: #ffffff;
+	--color-info: #17252c;
+	--color-info-content: #ffffff;
+	--color-success: #157a41;
+	--color-success-content: #ffffff;
+	--color-warning: #a86400;
+	--color-warning-content: #ffffff;
+	--color-error: #c4321a;
+	--color-error-content: #ffffff;
 	--radius-selector: 2rem;
-	--radius-field: 0.75rem;
-	--radius-box: 1rem;
+	--radius-field: 2rem;
+	--radius-box: 0.25rem;
 	--size-selector: 0.25rem;
-	--size-field: 0.275rem;
-	--border: 1px;
+	--size-field: 0.2875rem;
+	--border: 1.5px;
 	--depth: 0;
 	--noise: 0;
 }
@@ -47,32 +52,32 @@
 	name: 'dark';
 	prefersdark: true;
 	color-scheme: dark;
-	--color-base-100: oklch(16% 0.008 262);
-	--color-base-200: oklch(20.5% 0.01 262);
-	--color-base-300: oklch(29% 0.013 262);
-	--color-base-content: oklch(94.5% 0.004 255);
-	--color-primary: oklch(95.5% 0.003 255);
-	--color-primary-content: oklch(18% 0.012 262);
-	--color-secondary: oklch(27% 0.013 262);
-	--color-secondary-content: oklch(94.5% 0.004 255);
-	--color-accent: oklch(72% 0.14 255);
-	--color-accent-content: oklch(17% 0.03 262);
-	--color-neutral: oklch(29% 0.013 262);
-	--color-neutral-content: oklch(96% 0.003 255);
-	--color-info: oklch(72% 0.14 255);
-	--color-info-content: oklch(17% 0.03 262);
-	--color-success: oklch(76% 0.17 155);
-	--color-success-content: oklch(19% 0.04 155);
-	--color-warning: oklch(83% 0.16 84);
-	--color-warning-content: oklch(20% 0.04 80);
-	--color-error: oklch(69% 0.19 25);
-	--color-error-content: oklch(17% 0.04 25);
+	--color-base-100: #111b20;
+	--color-base-200: #1d2a31;
+	--color-base-300: #33434b;
+	--color-base-content: #f4f8fa;
+	--color-primary: #ffffff;
+	--color-primary-content: #17252c;
+	--color-secondary: #1d2a31;
+	--color-secondary-content: #f4f8fa;
+	--color-accent: #ff6d4d;
+	--color-accent-content: #17252c;
+	--color-neutral: #f4f8fa;
+	--color-neutral-content: #17252c;
+	--color-info: #f4f8fa;
+	--color-info-content: #17252c;
+	--color-success: #4bd98a;
+	--color-success-content: #17252c;
+	--color-warning: #ffcb45;
+	--color-warning-content: #17252c;
+	--color-error: #ff6d4d;
+	--color-error-content: #17252c;
 	--radius-selector: 2rem;
-	--radius-field: 0.75rem;
-	--radius-box: 1rem;
+	--radius-field: 2rem;
+	--radius-box: 0.25rem;
 	--size-selector: 0.25rem;
-	--size-field: 0.275rem;
-	--border: 1px;
+	--size-field: 0.2875rem;
+	--border: 1.5px;
 	--depth: 0;
 	--noise: 0;
 }
@@ -80,11 +85,22 @@
 @theme inline {
 	/* The system fonts at the end cover names and file names in Chinese and other scripts. */
 	--font-sans:
-		'Schibsted Grotesk Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
+		'Special Gothic Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'PingFang SC',
+		'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+	--font-display:
+		'Special Gothic Expanded One', 'Special Gothic Variable', ui-sans-serif, system-ui,
 		'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
 	--color-keep: var(--color-success);
 	--color-discard: var(--color-error);
 	--color-favorite: var(--color-warning);
+}
+
+@theme {
+	--color-ink: #17252c;
+	/* The grease pencils. They mark photos, so they are the same in both colour schemes. */
+	--color-wax-keep: #4bd98a;
+	--color-wax-discard: #ff5b3a;
+	--color-wax-favorite: #ffcb45;
 }
 
 @layer base {
@@ -95,6 +111,7 @@
 
 	body {
 		min-height: 100dvh;
+		font-synthesis: none;
 	}
 
 	h1,
@@ -108,8 +125,8 @@
 	}
 
 	:focus-visible {
-		outline: 2px solid var(--color-accent);
-		outline-offset: 2px;
+		outline: 2.5px solid var(--color-base-content);
+		outline-offset: 3px;
 	}
 
 	/* Page titles take the focus after a navigation without being something to press. */
@@ -119,37 +136,135 @@
 }
 
 @layer components {
-	.btn {
-		font-weight: 600;
-		letter-spacing: -0.005em;
+	/* An area filled with a paper colour from edge to edge. Set --tone, and data-theme="light". */
+	.flood {
+		background-color: var(--tone);
+		color: var(--color-ink);
+		--color-base-content: var(--color-ink);
 	}
 
-	/* iOS zooms into a page when a focused field is smaller than this. */
-	.input,
-	.select {
-		font-size: 1rem;
+	.display {
+		font-family: var(--font-display);
+		font-weight: 400;
+		line-height: 1.02;
+		letter-spacing: -0.025em;
 	}
 
 	.page-title {
-		font-size: 1.75rem;
-		line-height: 1.1;
-		font-weight: 700;
-		letter-spacing: -0.022em;
+		font-family: var(--font-display);
+		font-weight: 400;
+		font-size: clamp(1.875rem, 1.2rem + 3vw, 3.25rem);
+		line-height: 1.02;
+		letter-spacing: -0.03em;
 		overflow-wrap: anywhere;
-
-		@media (width >= 40rem) {
-			font-size: 2.125rem;
-		}
+		hyphens: auto;
 	}
 
 	.section-title {
-		font-size: 1.125rem;
-		line-height: 1.3;
-		font-weight: 650;
-		letter-spacing: -0.01em;
+		font-family: var(--font-display);
+		font-weight: 400;
+		font-size: 1.1875rem;
+		line-height: 1.15;
+		letter-spacing: -0.02em;
 	}
 
 	.muted {
-		color: color-mix(in oklab, var(--color-base-content) 66%, transparent);
+		color: color-mix(in oklab, var(--color-base-content) 72%, transparent);
 	}
+
+	/* On a paper colour, softer text would be hard to read. */
+	.flood .muted {
+		color: inherit;
+	}
+
+	/* A photo on paper: a white edge and sharp corners. --edge is the width of the white. */
+	.print {
+		display: block;
+		border: var(--edge, 0.375rem) solid #fff;
+		border-radius: 2px;
+		background: #fff;
+		box-shadow: 0 0.125rem 0.625rem rgb(23 37 44 / 0.28);
+	}
+
+	/* Photos in rows of equal height, each as wide as its own proportions ask for. --row is the
+	   height to aim for, --ratio belongs on every item. */
+	.sheet {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--gap, 0.375rem);
+	}
+
+	.sheet > * {
+		flex: var(--ratio) 1 calc(var(--ratio) * var(--row));
+		aspect-ratio: var(--ratio);
+		min-width: 0;
+	}
+
+	/* Takes the free space of the last row, so that its photos don't grow to fill it. */
+	.sheet::after {
+		content: '';
+		flex: 1000 1 0;
+	}
+}
+
+/* Not in a layer, to win over the styles of the component library. Sizes are set through its
+   variables, so that spacing classes on a button still count. */
+.btn {
+	--fontsize: 1rem;
+	--btn-p: 1.25rem;
+	font-weight: 600;
+	transition-property: background-color, color, scale;
+}
+.btn:active:not(:disabled) {
+	translate: none;
+	scale: 0.97;
+}
+.btn-sm {
+	--fontsize: 0.9375rem;
+	--btn-p: 0.875rem;
+}
+.btn-lg {
+	--fontsize: 1.125rem;
+	--btn-p: 1.75rem;
+}
+.btn-secondary:not(:disabled) {
+	border-color: currentColor;
+	background-color: transparent;
+	color: var(--color-base-content);
+}
+.btn-ghost:not(:disabled) {
+	border-color: transparent;
+}
+.flood .btn:disabled {
+	background-color: color-mix(in oklab, var(--color-ink) 14%, transparent);
+	color: color-mix(in oklab, var(--color-ink) 72%, transparent);
+}
+.btn-ghost:disabled {
+	background-color: transparent !important;
+}
+@media (hover: hover) {
+	:is(.btn-secondary, .btn-ghost):not(:disabled):hover {
+		background-color: color-mix(in oklab, var(--color-base-content) 12%, transparent);
+	}
+}
+
+.radio:not(:checked) {
+	border-color: currentColor;
+}
+
+/* iOS zooms into a page when a focused field is smaller than 1rem. */
+.input,
+.select {
+	border-color: var(--color-base-content);
+	font-size: 1rem;
+	padding-inline: 1.125rem;
+}
+.select {
+	padding-inline-end: 2.25rem;
+}
+.flood :is(.input, .select) {
+	background-color: #fff;
+}
+.input::placeholder {
+	color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
 }
