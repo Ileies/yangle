@@ -1,15 +1,23 @@
-import { error, redirect } from '@sveltejs/kit';
-import { listShares, requireAlbumAccess } from '#lib/server/albums.js';
+import { error } from '@sveltejs/kit';
+import { listMembers, requireAlbumAccess } from '#lib/server/albums.js';
+import { requireUser } from '#lib/server/requireUser.js';
 import { AlbumRole } from '#lib/types.js';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ params, locals }) => {
-	if (!locals.user) redirect(303, '/login');
+export const load: PageServerLoad = async (event) => {
+	const user = requireUser(event);
+	const { album, role } = await requireAlbumAccess(Number(event.params.id), user.email);
+	if (role !== AlbumRole.Owner) error(403, 'Only the owner of the album can change its settings');
 
-	const albumId = Number(params.id);
-	const { album, role } = await requireAlbumAccess(albumId, locals.user.email);
-	if (role !== AlbumRole.Owner) error(403, 'Only the album owner can manage sharing');
-
-	const shares = await listShares(albumId);
-	return { album, shares };
+	const [, ...members] = await listMembers(album);
+	return {
+		album: {
+			id: album.id,
+			name: album.name,
+			decisionMode: album.decisionMode,
+			inviteToken: album.inviteToken,
+			inviteRole: album.inviteRole
+		},
+		members
+	};
 };

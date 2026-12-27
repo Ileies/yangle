@@ -1,299 +1,355 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { goto, refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { ArrowLeft, Copy, Link2, Trash2, UserMinus, UserPlus } from '@lucide/svelte';
-	import { AlbumRole, DecisionMode, ResolveMode } from '#lib/types.js';
+	import { Check, Copy, Share } from '@lucide/svelte';
+	import { api, ApiError } from '#lib/api.js';
+	import Avatar from '#lib/components/Avatar.svelte';
+	import Page from '#lib/components/Page.svelte';
+	import { confirmAction } from '#lib/confirm.svelte.js';
+	import { toasts } from '#lib/toasts.svelte.js';
+	import { AlbumRole, DecisionMode, ResolveMode, type AlbumMember } from '#lib/types.js';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
 
-	let inviteEmail = $state('');
-	let inviteRole: AlbumRole.Contributor | AlbumRole.Viewer = $state(AlbumRole.Contributor);
-	let linkRole: AlbumRole.Contributor | AlbumRole.Viewer = $state(AlbumRole.Viewer);
-	// Seeded once from the loaded album, then a locally-editable form draft - deliberately not
-	// reactive to `data.album` changing (untrack silences the "you probably meant $derived"
-	// warning, which doesn't apply to editable form state).
-	let decisionMode: DecisionMode = $state(untrack(() => data.album.decisionMode));
-	let resolveMode: ResolveMode = $state(
-		untrack(() => data.album.resolveMode ?? ResolveMode.SwipeAllThenResolve)
-	);
-	let deleteConfirmText = $state('');
-	let errorMessage: string | null = $state(null);
+	type InviteRole = AlbumRole.Contributor | AlbumRole.Viewer;
+
+	let id = $derived(String(data.album.id));
+	let base = $derived(`/albums/${data.album.id}`);
 	let busy = $state(false);
+
+	// Runs one change and loads the page's data again. Returns whether it worked.
+	async function change(run: () => Promise<unknown>, failed: string): Promise<boolean> {
+		busy = true;
+		try {
+			await run();
+			await refreshAll();
+			return true;
+		} catch (cause) {
+			// A 400 says what is wrong with the input, which is more useful than our own words.
+			toasts.error((cause instanceof ApiError && cause.status === 400 && cause.message) || failed);
+			return false;
+		} finally {
+			busy = false;
+		}
+	}
+
+	// --- people
+
+	let inviteEmail = $state('');
+	let inviteRole: InviteRole = $state(AlbumRole.Contributor);
+
+	async function invite(event: SubmitEvent): Promise<void> {
+		event.preventDefault();
+		const email = inviteEmail.trim().toLowerCase();
+		let emailed = false;
+		const done = await change(async () => {
+			const body = { email, role: inviteRole };
+			({ emailed } = await api<{ emailed: boolean }>(`${base}/shares`, 'POST', body));
+		}, 'The invitation did not work. Try again.');
+		if (!done) return;
+		inviteEmail = '';
+		if (emailed) toasts.show(`${email} has access now and gets an email.`);
+		else toasts.error(`${email} has access now, but the email could not be sent. Tell them.`);
+	}
+
+	const setRole = (member: AlbumMember, role: AlbumRole) =>
+		change(
+			() => api(`${base}/shares`, 'PATCH', { email: member.email, role }),
+			'The change was not saved. Try again.'
+		);
+
+	async function remove(member: AlbumMember): Promise<void> {
+		const confirmed = await confirmAction({
+			title: `Remove ${member.name}?`,
+			body: 'They can no longer open the album. Photos they added stay, and their decisions come back if you invite them again.',
+			confirmLabel: 'Remove',
+			danger: true
+		});
+		if (!confirmed) return;
+		await change(
+			() => api(`${base}/shares`, 'DELETE', { email: member.email }),
+			`${member.name} was not removed. Try again.`
+		);
+	}
+
+	// --- invite link
+
+	let linkRole: InviteRole = $state(AlbumRole.Contributor);
+	let copied = $state(false);
+	let canShare = $state(false);
+	onMount(() => (canShare = 'share' in navigator));
 
 	let inviteUrl = $derived(
 		data.album.inviteToken ? `${page.url.origin}/invite/${data.album.inviteToken}` : null
 	);
 
-	async function inviteByEmail(): Promise<void> {
-		if (!inviteEmail.trim()) return;
-		busy = true;
-		try {
-			const res = await fetch(`/albums/${data.album.id}/shares`, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ email: inviteEmail.trim().toLowerCase(), role: inviteRole })
-			});
-			if (!res.ok) throw new Error(await res.text());
-			inviteEmail = '';
-			await refreshAll();
-		} catch {
-			errorMessage = "Couldn't share the album with that address.";
-		} finally {
-			busy = false;
-		}
-	}
-
-	async function removeShare(email: string): Promise<void> {
-		busy = true;
-		try {
-			const res = await fetch(`/albums/${data.album.id}/shares`, {
-				method: 'DELETE',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ email })
-			});
-			if (!res.ok) throw new Error();
-			await refreshAll();
-		} catch {
-			errorMessage = "Couldn't remove that person.";
-		} finally {
-			busy = false;
-		}
-	}
-
-	async function generateLink(): Promise<void> {
-		busy = true;
-		try {
-			const res = await fetch(`/albums/${data.album.id}/invite-link`, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ role: linkRole })
-			});
-			if (!res.ok) throw new Error();
-			await refreshAll();
-		} catch {
-			errorMessage = "Couldn't create a link.";
-		} finally {
-			busy = false;
-		}
-	}
+	const createLink = () =>
+		change(
+			() => api(`${base}/invite-link`, 'POST', { role: linkRole }),
+			'The link was not created. Try again.'
+		);
 
 	async function revokeLink(): Promise<void> {
-		busy = true;
-		try {
-			const res = await fetch(`/albums/${data.album.id}/invite-link`, { method: 'DELETE' });
-			if (!res.ok) throw new Error();
-			await refreshAll();
-		} catch {
-			errorMessage = "Couldn't revoke the link.";
-		} finally {
-			busy = false;
-		}
+		const confirmed = await confirmAction({
+			title: 'Turn off the invite link?',
+			body: 'The link stops working for everyone who has it. People who already joined stay in the album.',
+			confirmLabel: 'Turn off'
+		});
+		if (!confirmed) return;
+		await change(
+			() => api(`${base}/invite-link`, 'DELETE'),
+			'The link is still active. Try again.'
+		);
 	}
 
 	async function copyLink(): Promise<void> {
-		if (inviteUrl) await navigator.clipboard.writeText(inviteUrl);
+		try {
+			await navigator.clipboard.writeText(inviteUrl!);
+			copied = true;
+			setTimeout(() => (copied = false), 2000);
+		} catch {
+			toasts.error('Copying did not work. Select the link and copy it by hand.');
+		}
 	}
 
-	async function saveDecisionSettings(): Promise<void> {
+	async function shareLink(): Promise<void> {
+		// Rejects when the share sheet is closed without choosing anything, which is fine.
+		await navigator.share({ url: inviteUrl! }).catch(() => {});
+	}
+
+	// --- how to decide
+
+	async function setMode(decisionMode: DecisionMode): Promise<void> {
+		const saved = await change(
+			() =>
+				api(`${base}/decision-mode`, 'PATCH', {
+					decisionMode,
+					resolveMode:
+						decisionMode === DecisionMode.Together ? ResolveMode.SwipeAllThenResolve : null
+				}),
+			'The change was not saved. Try again.'
+		);
+		if (saved) toasts.show('Saved.');
+	}
+
+	// --- name and deleting
+
+	let name = $state(untrack(() => data.album.name));
+
+	async function rename(event: SubmitEvent): Promise<void> {
+		event.preventDefault();
+		const saved = await change(
+			() => api(`${base}/name`, 'PATCH', { name }),
+			'The name was not saved. Try again.'
+		);
+		if (saved) toasts.show('Name saved.');
+	}
+
+	async function deleteAlbum(): Promise<void> {
+		const confirmed = await confirmAction({
+			title: `Delete “${data.album.name}”?`,
+			body: 'The album, all its photos and all decisions are removed for everyone. This cannot be undone.',
+			confirmLabel: 'Delete album',
+			danger: true,
+			typeToConfirm: data.album.name
+		});
+		if (!confirmed) return;
 		busy = true;
 		try {
-			const res = await fetch(`/albums/${data.album.id}/decision-mode`, {
-				method: 'PATCH',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					decisionMode,
-					resolveMode: decisionMode === DecisionMode.Together ? resolveMode : null
-				})
-			});
-			if (!res.ok) throw new Error();
-			await refreshAll();
+			await api(`${base}/delete`, 'DELETE');
+			await goto(resolve('/albums'), { replace: true });
+			toasts.show('Album deleted.');
 		} catch {
-			errorMessage = "Couldn't save decision settings.";
+			toasts.error('The album was not deleted. Try again.');
 		} finally {
 			busy = false;
 		}
 	}
 
-	async function deleteAlbumForever(): Promise<void> {
-		if (deleteConfirmText !== data.album.name) return;
-		busy = true;
-		try {
-			const res = await fetch(`/albums/${data.album.id}/delete`, { method: 'DELETE' });
-			if (!res.ok) throw new Error();
-			await goto(resolve('albums'));
-		} catch {
-			errorMessage = "Couldn't delete the album.";
-			busy = false;
+	const ROLES: { value: InviteRole; label: string }[] = [
+		{ value: AlbumRole.Contributor, label: 'Can add photos' },
+		{ value: AlbumRole.Viewer, label: 'Can only sort' }
+	];
+	const MODES = [
+		{
+			value: DecisionMode.Independent,
+			label: 'Everyone for themselves',
+			hint: 'Each person has their own selection and downloads it. Nobody sees what the others decided.'
+		},
+		{
+			value: DecisionMode.Together,
+			label: 'One result for all',
+			hint: 'Everyone sorts on their own first. On photos where you disagree, you see who decided what and settle it together.'
 		}
-	}
+	];
 </script>
 
-<svelte:head>
-	<title>Settings — {data.album.name} — Yangle</title>
-</svelte:head>
+<Page title="Settings" back={{ href: resolve('/albums/[id]', { id }), label: data.album.name }}>
+	<h1 class="page-title">Sharing and settings</h1>
 
-<div class="mx-auto flex min-h-dvh max-w-md flex-col gap-8 p-6">
-	<a
-		href={resolve('/albums/[id]', { id: String(data.album.id) })}
-		class="link link-hover flex items-center gap-1 self-start text-sm text-base-content/60"
-	>
-		<ArrowLeft class="size-4" /> Back to album
-	</a>
+	<section class="flex flex-col gap-4" aria-labelledby="people">
+		<h2 id="people" class="section-title">People</h2>
 
-	<h1 class="truncate text-2xl font-semibold">{data.album.name} · Settings</h1>
+		<form class="flex flex-col gap-2" onsubmit={invite}>
+			<label class="font-semibold" for="invite-email">Invite by email</label>
+			<div class="grid grid-cols-[1fr_auto] gap-2 sm:grid-cols-[1fr_auto_auto]">
+				<input
+					id="invite-email"
+					type="email"
+					required
+					placeholder="mia@example.com"
+					autocomplete="off"
+					bind:value={inviteEmail}
+					class="input col-span-2 w-full sm:col-span-1"
+				/>
+				<select bind:value={inviteRole} aria-label="What they may do" class="select w-full">
+					{#each ROLES as role (role.value)}<option value={role.value}>{role.label}</option>{/each}
+				</select>
+				<button type="submit" class="btn btn-primary" disabled={busy}>Invite</button>
+			</div>
+			<p class="muted text-sm">
+				Who can add photos can also delete them from the album. Everyone can sort and download.
+			</p>
+		</form>
 
-	<section class="flex flex-col gap-3">
-		<h2 class="font-medium">Shared with</h2>
-		{#if data.shares.length === 0}
-			<p class="text-sm text-base-content/60">Nobody yet — invite someone below.</p>
-		{:else}
-			<ul class="flex flex-col gap-2">
-				{#each data.shares as share (share.id)}
-					<li class="flex items-center justify-between gap-2 rounded bg-base-200 p-2 text-sm">
-						<span class="truncate">{share.email}</span>
-						<div class="flex items-center gap-2">
-							<span class="badge badge-ghost badge-sm">{share.role}</span>
+		{#if data.members.length > 0}
+			<ul class="flex flex-col divide-y divide-base-300 border-y border-base-300">
+				{#each data.members as member (member.email)}
+					<li
+						class="grid grid-cols-[auto_1fr] items-center gap-3 py-3 sm:grid-cols-[auto_1fr_auto]"
+					>
+						<Avatar name={member.name} />
+						<div class="min-w-0">
+							<p class="truncate font-semibold">{member.name}</p>
+							<p class="muted truncate text-sm">{member.email}</p>
+						</div>
+						<div class="col-start-2 flex gap-1 sm:col-start-auto">
+							<select
+								value={member.role}
+								disabled={busy}
+								aria-label="What {member.name} may do"
+								class="select w-auto"
+								onchange={(event) => void setRole(member, event.currentTarget.value as AlbumRole)}
+							>
+								{#each ROLES as role (role.value)}<option value={role.value}>{role.label}</option
+									>{/each}
+							</select>
 							<button
 								type="button"
-								class="btn btn-circle btn-ghost btn-xs"
+								class="btn btn-ghost"
 								disabled={busy}
-								aria-label="Remove {share.email}"
-								onclick={() => removeShare(share.email)}><UserMinus class="size-3.5" /></button
+								aria-label="Remove {member.name}"
+								onclick={() => remove(member)}>Remove</button
 							>
 						</div>
 					</li>
 				{/each}
 			</ul>
 		{/if}
-
-		<div class="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
-			<input
-				type="email"
-				placeholder="Email address"
-				autocomplete="email"
-				aria-label="Collaborator email address"
-				bind:value={inviteEmail}
-				class="input input-bordered input-sm col-span-2 w-full min-w-0 sm:col-span-1"
-			/>
-			<select bind:value={inviteRole} class="select select-bordered select-sm w-full min-w-0">
-				<option value={AlbumRole.Contributor}>Contributor</option>
-				<option value={AlbumRole.Viewer}>Viewer</option>
-			</select>
-			<button
-				type="button"
-				class="btn btn-primary btn-sm"
-				disabled={busy || !inviteEmail.trim()}
-				onclick={inviteByEmail}
-			>
-				<UserPlus class="size-4" />
-			</button>
-		</div>
 	</section>
 
-	<section class="flex flex-col gap-3">
-		<h2 class="font-medium">Shareable link</h2>
+	<section class="flex flex-col gap-3" aria-labelledby="link">
+		<h2 id="link" class="section-title">Invite link</h2>
 		{#if inviteUrl}
-			<p class="text-sm text-base-content/60">
-				Anyone with this link can join as <span class="font-medium">{data.album.inviteRole}</span>.
+			<p class="muted">
+				Whoever has this link can join the album and
+				{data.album.inviteRole === AlbumRole.Contributor
+					? 'add photos'
+					: 'sort, but not add photos'}. Only send it to people you trust.
 			</p>
-			<div class="flex gap-2">
-				<input
-					type="text"
-					readonly
-					value={inviteUrl}
-					class="input input-bordered input-sm flex-1 text-xs"
-				/>
-				<button type="button" class="btn btn-ghost btn-sm" onclick={copyLink}
-					><Copy class="size-4" /></button
+			<input
+				type="text"
+				readonly
+				value={inviteUrl}
+				aria-label="Invite link"
+				class="input w-full"
+				onfocus={(event) => event.currentTarget.select()}
+			/>
+			<div class="flex flex-wrap gap-2">
+				{#if canShare}
+					<button type="button" class="btn btn-primary" onclick={shareLink}>
+						<Share class="size-4" /> Send
+					</button>
+				{/if}
+				<button
+					type="button"
+					class="btn {canShare ? 'btn-secondary' : 'btn-primary'}"
+					onclick={copyLink}
 				>
-				<button type="button" class="btn btn-ghost btn-sm" disabled={busy} onclick={revokeLink}
-					>Revoke</button
+					{#if copied}<Check class="size-4" /> Copied{:else}<Copy class="size-4" /> Copy{/if}
+				</button>
+				<button type="button" class="btn btn-ghost" disabled={busy} onclick={revokeLink}
+					>Turn off</button
 				>
 			</div>
 		{:else}
-			<div class="flex gap-2">
-				<select bind:value={linkRole} class="select select-bordered select-sm flex-1">
-					<option value={AlbumRole.Contributor}>Contributor</option>
-					<option value={AlbumRole.Viewer}>Viewer</option>
+			<p class="muted">
+				For a group chat, or when you don't know the email addresses. Whoever has the link can join.
+			</p>
+			<div class="flex flex-wrap gap-2">
+				<select bind:value={linkRole} aria-label="What they may do" class="select w-auto">
+					{#each ROLES as role (role.value)}<option value={role.value}>{role.label}</option>{/each}
 				</select>
-				<button type="button" class="btn btn-sm" disabled={busy} onclick={generateLink}>
-					<Link2 class="size-4" /> Generate link
-				</button>
+				<button type="button" class="btn btn-secondary" disabled={busy} onclick={createLink}
+					>Create link</button
+				>
 			</div>
 		{/if}
 	</section>
 
-	<section class="flex flex-col gap-3">
-		<h2 class="font-medium">Decision mode</h2>
-		<div class="flex flex-col gap-2">
-			<label class="flex items-center gap-2 text-sm">
+	<fieldset class="flex flex-col gap-3">
+		<legend class="section-title mb-3">How you decide</legend>
+		{#each MODES as mode (mode.value)}
+			<label
+				class="flex cursor-pointer items-start gap-3 rounded-box border border-base-300 p-4 has-checked:border-base-content"
+			>
 				<input
 					type="radio"
 					name="decisionMode"
-					class="radio radio-sm"
-					value={DecisionMode.Independent}
-					bind:group={decisionMode}
+					class="radio mt-0.5 radio-sm"
+					value={mode.value}
+					checked={data.album.decisionMode === mode.value}
+					disabled={busy}
+					onchange={() => setMode(mode.value)}
 				/>
-				Independent — everyone's decisions are their own
+				<span class="flex flex-col gap-0.5">
+					<span class="font-semibold">{mode.label}</span>
+					<span class="muted text-sm">{mode.hint}</span>
+				</span>
 			</label>
-			<label class="flex items-center gap-2 text-sm">
-				<input
-					type="radio"
-					name="decisionMode"
-					class="radio radio-sm"
-					value={DecisionMode.Together}
-					bind:group={decisionMode}
-				/>
-				Together — swipe separately, then resolve disagreements jointly
-			</label>
-		</div>
-		{#if decisionMode === DecisionMode.Together}
-			<p class="text-xs text-base-content/60">
-				Everyone swipes the whole album independently first; once everyone's done, photos you
-				disagree on show up on the <a
-					href={resolve('/albums/[id]/resolve', { id: String(data.album.id) })}
-					class="link">resolve screen</a
-				> for a final joint call.
-			</p>
-		{/if}
-		<button
-			type="button"
-			class="btn btn-sm self-start"
-			disabled={busy}
-			onclick={saveDecisionSettings}>Save</button
-		>
-	</section>
+		{/each}
+	</fieldset>
 
-	<section class="flex flex-col gap-3 rounded border border-error/30 p-4">
-		<h2 class="font-medium text-error">Danger zone</h2>
-		<p class="text-sm text-base-content/60">
-			Deletes the album, every photo in it, and everyone's decisions. This can't be undone. Type the
-			album name to confirm.
-		</p>
-		<input
-			type="text"
-			placeholder={data.album.name}
-			bind:value={deleteConfirmText}
-			class="input input-bordered input-sm"
-		/>
-		<button
-			type="button"
-			class="btn btn-outline btn-error btn-sm self-start"
-			disabled={busy || deleteConfirmText !== data.album.name}
-			onclick={deleteAlbumForever}
-		>
-			<Trash2 class="size-4" /> Delete album forever
-		</button>
-	</section>
-
-	{#if errorMessage}
-		<div class="toast toast-center toast-bottom z-50">
-			<button type="button" class="alert alert-error text-sm" onclick={() => (errorMessage = null)}
-				>{errorMessage}</button
+	<form class="flex flex-col gap-2" onsubmit={rename}>
+		<label class="section-title" for="album-name">Name</label>
+		<div class="flex gap-2">
+			<input
+				id="album-name"
+				type="text"
+				required
+				autocomplete="off"
+				bind:value={name}
+				class="input w-full"
+			/>
+			<button
+				type="submit"
+				class="btn btn-secondary"
+				disabled={busy || !name.trim() || name.trim() === data.album.name}>Save</button
 			>
 		</div>
-	{/if}
-</div>
+	</form>
+
+	<section class="flex flex-col items-start gap-3 border-t border-base-300 pt-8">
+		<h2 class="section-title">Delete the album</h2>
+		<p class="muted">
+			Removes the album with all photos and decisions, for everyone. Download what you want to keep
+			first.
+		</p>
+		<button type="button" class="btn btn-outline btn-error" disabled={busy} onclick={deleteAlbum}
+			>Delete album</button
+		>
+	</section>
+</Page>
