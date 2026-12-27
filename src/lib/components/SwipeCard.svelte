@@ -1,256 +1,326 @@
 <script lang="ts">
 	import { Gesture } from '@use-gesture/vanilla';
+	import { cubicOut } from 'svelte/easing';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import type { TransitionConfig } from 'svelte/transition';
 	import { RefreshCw } from '@lucide/svelte';
 	import {
+		DOUBLE_TAP_SCALE,
 		SWIPE_DISMISS_PX,
-		SWIPE_DISMISS_VELOCITY,
 		ZOOM_MAX_SCALE,
 		ZOOM_MIN_SCALE
 	} from '#lib/constants.js';
+	import { DECISION_WORDS } from '#lib/decisionMeta.js';
+	import {
+		decisionOnRelease,
+		decisionTowards,
+		lockAxis,
+		type SwipeAxis
+	} from '#lib/swipeIntent.js';
 	import { DecisionStatus } from '#lib/types.js';
 	import { clamp } from '#lib/utils.js';
+	import { clampPan, NO_ZOOM, zoomAround, type Point, type Transform } from '#lib/zoom.js';
+	import Mark from './Mark.svelte';
 
-	// See TODO.md 3.1.1/3.1.2 for the full gesture state machine and zoom/pan reasoning this
-	// implements. `active` marks the top-of-deck card - only it receives gesture bindings;
-	// cards stacked behind it (see swipe/+page.svelte) render inert.
+	// One photo of the deck. It fills its positioned parent, and the photo itself is the card, in
+	// its own proportions. Only the card at depth 0 reacts to gestures. One finger swipes while
+	// the photo is not zoomed and pans while it is, two fingers always zoom.
 	let {
-		displayName,
-		previewUrl,
-		thumbnailUrl,
-		active,
-		previewReady,
-		previewFailed,
-		reducedMotion,
+		photo,
+		src,
+		placeholder,
+		ready = true,
+		failed = false,
+		depth,
+		reveal = 0,
+		stamp = null,
+		// The page around the deck has to stay scrollable and zoomable, so only sideways swipes
+		// belong to the card. Used on the info page.
+		embedded = false,
+		exitStatus,
+		returnedFrom,
 		onDecide,
 		onRetry,
-		onDraggingChange
+		onReveal,
+		onZoomChange
 	}: {
-		displayName: string;
-		previewUrl: string;
-		thumbnailUrl: string;
-		active: boolean;
-		previewReady: boolean;
-		previewFailed: boolean;
-		reducedMotion: boolean;
+		photo: { displayName: string; width: number; height: number };
+		src: string;
+		placeholder: string;
+		ready?: boolean;
+		failed?: boolean;
+		depth: number;
+		// 0 to 1: how far the card in front has been pulled away from this one.
+		reveal?: number;
+		// The decision about to be made by a button or key, so that the card leaves with its mark.
+		stamp?: DecisionStatus | null;
+		embedded?: boolean;
+		exitStatus: () => DecisionStatus | null;
+		// Set while an undo brings this photo back: the decision it returns from.
+		returnedFrom?: () => DecisionStatus | null;
 		onDecide: (status: DecisionStatus) => void;
-		onRetry: () => void;
-		onDraggingChange?: (dragging: boolean) => void;
+		onRetry?: () => void;
+		onReveal?: (progress: number) => void;
+		onZoomChange?: (zoomed: boolean) => void;
 	} = $props();
 
-	let root: HTMLDivElement | undefined = $state();
+	let frame: HTMLDivElement | undefined = $state();
+	let card: HTMLDivElement | undefined = $state();
 
-	let card = $state({ x: 0, y: 0, scale: 1, rotate: 0, originX: 50, originY: 50 });
-	let flying = $state(false);
-	let dragging = $state(false);
+	let zoom: Transform = $state.raw(NO_ZOOM);
+	let drag: Point = $state.raw({ x: 0, y: 0 });
+	let axis: SwipeAxis | null = $state(null);
+	let touching = $state(false);
+
+	let active = $derived(depth === 0);
+	let ratio = $derived(photo.width / Math.max(photo.height, 1));
+	let pulled = $derived(axis === 'up' ? -drag.y : Math.abs(drag.x));
+	let progress = $derived(axis ? clamp(pulled / SWIPE_DISMISS_PX, 0, 1) : 0);
+	let shownMark = $derived(stamp ?? decisionTowards(axis, drag.x));
+	let markStrength = $derived(stamp ? 1 : progress);
 
 	$effect(() => {
-		onDraggingChange?.(dragging);
+		if (active) onReveal?.(progress);
+	});
+	$effect(() => {
+		if (active) onZoomChange?.(zoom.scale > 1);
+	});
+	// A short tick in the hand at the point where letting go starts to count.
+	$effect(() => {
+		if (active && progress === 1) navigator.vibrate?.(8);
 	});
 
-	let directionLock: 'horizontal' | 'vertical' | null = null;
-	let panBase = { x: 0, y: 0 };
-	let lastTapAt = 0;
+	const MARK_COLOR: Record<DecisionStatus, string> = {
+		[DecisionStatus.Undecided]: '',
+		[DecisionStatus.Keep]: 'bg-keep text-success-content',
+		[DecisionStatus.Favorite]: 'bg-favorite text-warning-content',
+		[DecisionStatus.Delete]: 'bg-discard text-error-content'
+	};
 
-	// Continuous "approaching the target" feedback, read by the parent for the heart-icon glow
-	// (see 3.5) and by this component for opacity/scale feedback during the drag itself.
-	let progressX = $derived(clamp(card.x / SWIPE_DISMISS_PX, -1, 1));
-	let progressUp = $derived(clamp(-card.y / SWIPE_DISMISS_PX, 0, 1));
-
-	function clampPan(x: number, y: number, scale: number): { x: number; y: number } {
-		if (!root) return { x, y };
-		const bound = (root.clientWidth * (scale - 1)) / 2;
-		const boundY = (root.clientHeight * (scale - 1)) / 2;
-		return { x: clamp(x, -bound, bound), y: clamp(y, -boundY, boundY) };
-	}
-
-	function resetTransform(): void {
-		card = { x: 0, y: 0, scale: 1, rotate: 0, originX: 50, originY: 50 };
-	}
-
-	function dismiss(status: DecisionStatus, dirX: number, dirY: number): void {
-		flying = true;
-		if (reducedMotion) {
-			onDecide(status);
-			return;
-		}
-		const distance = Math.max(window.innerWidth, window.innerHeight) * 1.3;
-		card = { ...card, x: dirX * distance, y: dirY * distance, rotate: dirX * 24 };
-		setTimeout(() => onDecide(status), 220);
-	}
-
-	function toggleZoom(clientX: number, clientY: number): void {
-		if (!root) return;
-		if (card.scale > 1) {
-			resetTransform();
-			return;
-		}
-		const rect = root.getBoundingClientRect();
-		card = {
-			x: 0,
-			y: 0,
-			scale: 2.5,
-			rotate: 0,
-			originX: ((clientX - rect.left) / rect.width) * 100,
-			originY: ((clientY - rect.top) / rect.height) * 100
+	function fromCentre(clientX: number, clientY: number): Point {
+		const rect = frame!.getBoundingClientRect();
+		return {
+			x: clientX - rect.left - rect.width / 2,
+			y: clientY - rect.top - rect.height / 2
 		};
 	}
 
+	function insideEdges(transform: Transform): Transform {
+		return clampPan(
+			transform,
+			{ width: card!.offsetWidth, height: card!.offsetHeight },
+			{ width: frame!.clientWidth, height: frame!.clientHeight }
+		);
+	}
+
 	$effect(() => {
-		if (!active || !root) return;
+		if (!active || !frame) return;
 
-		// Pinch-to-zoom anchors on the touch midpoint by dynamically setting CSS
-		// transform-origin to that point at pinch start, rather than solving the general
-		// translate-recompute matrix math - visually equivalent for a single scale transform,
-		// far less error-prone.
+		let base: Transform = NO_ZOOM;
+		let pinchFrom: Point = { x: 0, y: 0 };
+		// Lifting one of two fingers must not turn the rest of the pinch into a swipe.
+		let pinched = false;
+		let lastTapAt = 0;
+
 		const gesture = new Gesture(
-			root,
+			frame,
 			{
-				onDragStart: (state) => {
-					if (state.pinching) return;
-					directionLock = null;
-					dragging = true;
-					if (card.scale > 1) {
-						panBase = { x: card.x, y: card.y };
-					}
+				onDragStart: () => {
+					pinched = false;
+					touching = true;
+					axis = null;
+					base = zoom;
 				},
-				onDrag: (state) => {
-					if (state.pinching) return;
-					const [mx, my] = state.movement;
-
-					if (card.scale > 1) {
-						const { x, y } = clampPan(panBase.x + mx, panBase.y + my, card.scale);
-						card = { ...card, x, y };
+				onDrag: ({ movement: [mx, my], pinching, tap }) => {
+					if (pinching || pinched || tap) return;
+					if (zoom.scale > 1) {
+						zoom = insideEdges({ scale: base.scale, x: base.x + mx, y: base.y + my });
 						return;
 					}
-
-					if (!directionLock && Math.hypot(mx, my) > 10) {
-						directionLock = Math.abs(mx) > Math.abs(my) ? 'horizontal' : 'vertical';
-					}
-					if (directionLock === 'horizontal') {
-						card = { ...card, x: mx, y: 0, rotate: clamp(mx / 20, -15, 15) };
-					} else if (directionLock === 'vertical' && my < 0) {
-						card = { ...card, x: 0, y: my, rotate: 0 };
-					} else {
-						card = { ...card, x: mx * 0.3, y: my * 0.3, rotate: 0 };
-					}
+					axis ??= lockAxis(mx, my, !embedded);
+					if (axis === 'horizontal') drag = { x: mx, y: 0 };
+					else if (axis === 'up') drag = { x: 0, y: Math.min(my, 0) };
+					// Not a direction that decides anything: give a little, to show it is alive.
+					else drag = { x: mx * 0.25, y: embedded ? 0 : my * 0.25 };
 				},
-				onDragEnd: (state) => {
-					dragging = false;
-					if (state.pinching) return;
+				onDragEnd: ({ movement, velocity, direction, tap, xy: [x, y] }) => {
+					touching = false;
+					if (pinched) return;
 
-					if (state.tap) {
+					if (tap) {
 						const now = performance.now();
-						const [x, y] = state.xy;
-						if (now - lastTapAt < 300) {
-							toggleZoom(x, y);
-							lastTapAt = 0;
-						} else {
-							lastTapAt = now;
+						const isDouble = now - lastTapAt < 300;
+						lastTapAt = isDouble ? 0 : now;
+						if (isDouble && !embedded) {
+							zoom =
+								zoom.scale > 1
+									? NO_ZOOM
+									: insideEdges(zoomAround(NO_ZOOM, fromCentre(x, y), DOUBLE_TAP_SCALE));
 						}
 						return;
 					}
+					if (zoom.scale > 1) return;
 
-					if (card.scale > 1) {
-						directionLock = null;
-						return;
-					}
-
-					const [mx, my] = state.movement;
-					const [vx, vy] = state.velocity;
-					const distance = Math.hypot(mx, my);
-					const velocity = Math.hypot(vx, vy);
-					const past = distance > SWIPE_DISMISS_PX || velocity > SWIPE_DISMISS_VELOCITY;
-
-					if (past && directionLock === 'horizontal') {
-						dismiss(mx > 0 ? DecisionStatus.Keep : DecisionStatus.Delete, mx > 0 ? 1 : -1, 0);
-					} else if (past && directionLock === 'vertical' && my < 0) {
-						dismiss(DecisionStatus.Favorite, 0, -1);
+					const status = decisionOnRelease({ axis, movement, velocity, direction });
+					if (status) {
+						onDecide(status);
 					} else {
-						resetTransform();
+						axis = null;
+						drag = { x: 0, y: 0 };
 					}
-					directionLock = null;
 				},
-				onPinchStart: (state) => {
-					if (!root) return;
-					const rect = root.getBoundingClientRect();
-					const [ox, oy] = state.origin;
-					card = {
-						...card,
-						originX: ((ox - rect.left) / rect.width) * 100,
-						originY: ((oy - rect.top) / rect.height) * 100
-					};
-				},
-				onPinch: (state) => {
-					const [scale] = state.offset;
-					card = { ...card, scale: clamp(scale, ZOOM_MIN_SCALE * 0.9, ZOOM_MAX_SCALE * 1.1) };
-				},
-				onPinchEnd: () => {
-					card = { ...card, scale: clamp(card.scale, ZOOM_MIN_SCALE, ZOOM_MAX_SCALE) };
-				}
+				...(!embedded && {
+					onPinchStart: ({ origin: [x, y] }) => {
+						pinched = true;
+						touching = true;
+						axis = null;
+						drag = { x: 0, y: 0 };
+						base = zoom;
+						pinchFrom = fromCentre(x, y);
+					},
+					onPinch: ({ offset: [scale], origin: [x, y] }) => {
+						const finger = fromCentre(x, y);
+						const next = zoomAround(base, pinchFrom, scale);
+						zoom = {
+							scale,
+							x: next.x + finger.x - pinchFrom.x,
+							y: next.y + finger.y - pinchFrom.y
+						};
+					},
+					onPinchEnd: () => {
+						touching = false;
+						const scale = clamp(zoom.scale, ZOOM_MIN_SCALE, ZOOM_MAX_SCALE);
+						zoom = scale < 1.05 ? NO_ZOOM : insideEdges(zoomAround(zoom, { x: 0, y: 0 }, scale));
+					}
+				})
 			},
 			{
 				drag: { filterTaps: true, threshold: 3 },
-				pinch: { scaleBounds: { min: ZOOM_MIN_SCALE, max: ZOOM_MAX_SCALE }, rubberband: true }
+				pinch: {
+					scaleBounds: { min: ZOOM_MIN_SCALE, max: ZOOM_MAX_SCALE },
+					rubberband: true,
+					from: () => [zoom.scale, 0]
+				}
 			}
 		);
 		return () => gesture.destroy();
 	});
+
+	// Which way a photo leaves, and comes back from: x, y, degrees.
+	const EXITS: Record<DecisionStatus, [number, number, number] | null> = {
+		[DecisionStatus.Undecided]: null,
+		[DecisionStatus.Keep]: [1, 0, 14],
+		[DecisionStatus.Delete]: [-1, 0, -14],
+		[DecisionStatus.Favorite]: [0, -1, 0]
+	};
+
+	// The deck has already moved on while this runs, so the next photo never waits for it.
+	function fly(status: DecisionStatus | null, duration: number): TransitionConfig {
+		const exit = status && EXITS[status];
+		if (!exit) return { duration: 0 };
+		if (prefersReducedMotion.current) return { duration: 120, css: (t) => `opacity: ${t}` };
+		const [x, y, degrees] = exit;
+		const distance = Math.max(window.innerWidth, window.innerHeight);
+		return {
+			duration,
+			easing: cubicOut,
+			css: (_, u) =>
+				`transform: translate3d(${x * distance * u}px, ${y * distance * u}px, 0) rotate(${degrees * u}deg)`
+		};
+	}
+
+	function leave(node: HTMLElement): TransitionConfig {
+		node.style.zIndex = '20';
+		return fly(exitStatus(), 340);
+	}
+
+	function comeBack(node: HTMLElement): TransitionConfig {
+		void node;
+		return fly(returnedFrom?.() ?? null, 320);
+	}
 </script>
 
 <div
-	bind:this={root}
-	class="absolute inset-0 touch-none select-none"
-	style:transform="translate3d({card.x}px, {card.y}px, 0) rotate({card.rotate}deg) scale({card.scale})"
-	style:transform-origin="{card.originX}% {card.originY}%"
-	style:transition={dragging
-		? 'none'
-		: reducedMotion
-			? 'opacity 150ms linear'
-			: 'transform 250ms cubic-bezier(0.2, 0.8, 0.2, 1)'}
-	style:opacity={reducedMotion && flying ? 0 : 1}
-	style:will-change="transform"
+	bind:this={frame}
+	class="frame absolute inset-0 grid place-items-center select-none"
+	class:cursor-grab={active && !touching}
+	class:cursor-grabbing={active && touching}
+	class:pointer-events-none={!active}
+	style:touch-action={embedded ? 'pan-y pinch-zoom' : 'none'}
+	style:z-index={10 - depth}
+	inert={!active}
+	in:comeBack|global
+	out:leave|global
 >
-	<div class="relative h-full w-full overflow-hidden rounded-2xl bg-base-300 shadow-xl">
+	<div
+		bind:this={card}
+		class="photo relative overflow-hidden rounded-box bg-base-300"
+		class:settling={!touching}
+		style:--ratio={ratio}
+		style:transform={active
+			? `translate3d(${zoom.x + drag.x}px, ${zoom.y + drag.y}px, 0) rotate(${drag.x / 24}deg) scale(${zoom.scale})`
+			: `scale(${0.94 + reveal * 0.06})`}
+		style:opacity={active ? 1 : depth === 1 ? reveal : 0}
+	>
 		<img
-			src={thumbnailUrl}
+			src={placeholder}
 			alt=""
-			aria-hidden="true"
-			class="absolute inset-0 h-full w-full object-cover blur-lg transition-opacity duration-200"
-			style:opacity={previewReady ? 0 : 1}
-		/>
-		<img
-			src={previewUrl}
-			alt={displayName}
-			class="absolute inset-0 h-full w-full object-contain transition-opacity duration-200"
-			style:opacity={previewReady ? 1 : 0}
+			class="absolute inset-0 size-full scale-110 object-cover blur-lg"
 			draggable="false"
 		/>
-		{#if previewFailed}
-			<div class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-base-300/90">
-				<p class="text-sm text-base-content/70">Couldn't load this photo.</p>
-				<button type="button" class="btn btn-sm" onclick={onRetry}
-					><RefreshCw class="size-4" /> Retry</button
-				>
+		{#if failed}
+			<div
+				class="absolute inset-0 grid place-content-center justify-items-center gap-3 bg-base-300"
+			>
+				<p>This photo didn't load.</p>
+				<button type="button" class="btn btn-primary" onclick={onRetry}>
+					<RefreshCw class="size-4" /> Try again
+				</button>
 			</div>
+		{:else}
+			<img
+				{src}
+				alt={photo.displayName}
+				class="absolute inset-0 size-full object-cover transition-opacity duration-200"
+				style:opacity={ready ? 1 : 0}
+				draggable="false"
+			/>
 		{/if}
 
-		{#if active && progressX !== 0}
-			<div
-				class="absolute top-6 right-6 left-6 flex justify-between text-3xl font-bold uppercase"
-				style:opacity={Math.abs(progressX)}
-			>
-				<span class="text-error" style:opacity={progressX < 0 ? 1 : 0}>Delete</span>
-				<span class="text-success" style:opacity={progressX > 0 ? 1 : 0}>Keep</span>
-			</div>
-		{/if}
-		{#if active && progressUp > 0}
-			<div class="absolute inset-x-0 top-6 flex justify-center">
+		{#if active && shownMark && markStrength > 0}
+			<div class="pointer-events-none absolute inset-0 grid place-items-center">
 				<span
-					class="text-4xl transition-transform"
-					style:opacity={progressUp}
-					style:transform="scale({1 + progressUp * 0.6})">❤️</span
+					class="grid size-24 place-items-center rounded-full {MARK_COLOR[shownMark]}"
+					class:shadow-lg={markStrength === 1}
+					style:opacity={markStrength === 1 ? 1 : markStrength * 0.7}
+					style:transform="scale({markStrength === 1 ? 1 : 0.55 + markStrength * 0.3})"
 				>
+					<Mark status={shownMark} filled class="size-12" />
+					<span class="sr-only">{DECISION_WORDS[shownMark].action}</span>
+				</span>
 			</div>
 		{/if}
 	</div>
 </div>
+
+<style>
+	.frame {
+		container-type: size;
+	}
+	/* The largest size with the photo's proportions that fits, without measuring anything. */
+	.photo {
+		width: min(100cqw, 100cqh * var(--ratio));
+		aspect-ratio: var(--ratio);
+		will-change: transform;
+	}
+	.settling {
+		transition:
+			transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
+			opacity 160ms linear;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.settling {
+			transition: opacity 120ms linear;
+		}
+	}
+</style>
