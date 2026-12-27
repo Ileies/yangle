@@ -35,8 +35,10 @@ gotchas and conventions that aren't obvious from the code itself.
 - Gesture feel, orientation behavior and performance can only be verified on a real phone. Say so
   instead of claiming a swipe-deck change works because it type-checks.
 - Use throwaway test data (a scratch album/user) and clean it up afterward: `sqlite3
-<DATA_DIR>/local.db "DELETE FROM ..."` for rows, and remove any files you wrote under the data
-  directory. Don't leave test artifacts in the database the user's own dev server is using.
+<DATA_DIR>/local.db "PRAGMA foreign_keys = ON; DELETE FROM ..."` for rows, and remove any files
+  you wrote under the data directory. The pragma is needed because the `sqlite3` command line
+  doesn't enforce foreign keys by default: without it, cascades don't run and orphaned rows stay
+  behind. Don't leave test artifacts in the database the user's own dev server is using.
 - Run manual checks on a separate throwaway dev server on a different port (e.g.
   `bun run dev --port 5174`). Never alter the user's running dev server to test a change.
 - Don't run `bun run deploy` unless asked: it builds, stops and restarts the production service
