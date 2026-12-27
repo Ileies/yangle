@@ -1,6 +1,6 @@
 import { db } from './db';
 import { photoNameVariants, photos } from './db/schema';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, notInArray } from 'drizzle-orm';
 import type { StoredImage } from './storage';
 import type { Photo } from '#lib/types.js';
 import { buildBurstClusters, type BurstCandidate } from './burstSimilarity';
@@ -102,6 +102,33 @@ export async function listPhotoNames(albumId: number): Promise<string[]> {
 	return rows.map((row) => row.displayName);
 }
 
+// Removes the files of photos that are about to be deleted. Files are named after their content,
+// so the same picture in another album, possibly somebody else's, is the same file on disk: it may
+// only go together with the last photo that uses it.
+export async function deleteFilesOf(rows: Photo[]): Promise<void> {
+	if (rows.length === 0) return;
+	const { deleteStoredFiles } = await import('./storage');
+	const shared = await db
+		.selectDistinct({ contentHash: photos.contentHash })
+		.from(photos)
+		.where(
+			and(
+				inArray(
+					photos.contentHash,
+					rows.map((row) => row.contentHash)
+				),
+				notInArray(
+					photos.id,
+					rows.map((row) => row.id)
+				)
+			)
+		);
+	const stillUsed = new Set(shared.map((row) => row.contentHash));
+	await Promise.all(
+		rows.filter((row) => !stillUsed.has(row.contentHash)).map((row) => deleteStoredFiles(row))
+	);
+}
+
 // Permanently removes the given photos (must belong to `albumId`, so a crafted id from another
 // album can't be deleted through here) - the DB rows plus every rendition on disk. Unlike a
 // decision status, this can't be undone. Deletes files first while `rows` still holds their
@@ -114,8 +141,7 @@ export async function deletePhotos(albumId: number, ids: number[]): Promise<void
 		where: and(eq(photos.albumId, albumId), inArray(photos.id, ids))
 	});
 	if (rows.length === 0) return;
-	const { deleteStoredFiles } = await import('./storage');
-	await Promise.all(rows.map((row) => deleteStoredFiles(row)));
+	await deleteFilesOf(rows);
 	await db.delete(photos).where(
 		inArray(
 			photos.id,

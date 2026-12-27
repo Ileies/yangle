@@ -2,6 +2,7 @@ import { db } from './db';
 import { albums, albumShares, photos, users } from './db/schema';
 import { and, eq, inArray } from 'drizzle-orm';
 import { error } from '@sveltejs/kit';
+import { deleteFilesOf } from './photos';
 import { randomToken } from '#lib/utils.js';
 import { AlbumRole, DecisionMode, ResolveMode } from '#lib/types.js';
 import type { Album, AlbumShare, AlbumWithCover } from '#lib/types.js';
@@ -212,8 +213,6 @@ export async function updateDecisionSettings(
 // `decisions`/`download_batches` all cascade via FK on delete, but the files under `storage/`
 // don't, so those have to go first while we still have the rows to read paths from.
 export async function deleteAlbum(albumId: number): Promise<void> {
-	const { deleteStoredFiles } = await import('./storage');
-	const albumPhotos = await db.query.photos.findMany({ where: eq(photos.albumId, albumId) });
-	await Promise.all(albumPhotos.map((photo) => deleteStoredFiles(photo)));
+	await deleteFilesOf(await db.query.photos.findMany({ where: eq(photos.albumId, albumId) }));
 	await db.delete(albums).where(eq(albums.id, albumId));
 }
