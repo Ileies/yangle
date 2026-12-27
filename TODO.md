@@ -47,8 +47,8 @@ oversights. See `CLAUDE.md` for operational gotchas when working in this repo.
 
 - **Live updates for shared albums** (`live` resolve mode, live-updating swipe queue): not built.
   Everybody swipes everything and conflicts are resolved at the end.
-- **Yin-yang branding**: the look stays neutral. No yin-yang imagery in the logo, icons, navigation
-  or behind the keep/delete zones.
+- **Yin-yang branding**: no yin-yang imagery in the logo, icons, navigation or behind the
+  keep/delete zones.
 
 ## Deliberately out of scope for the MVP
 

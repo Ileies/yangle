@@ -41,8 +41,8 @@ SQLite app that keeps uploaded photos on local disk.
 ## Tech stack
 
 - **SvelteKit 3** + **Svelte 5** (runes) on **Bun**
-- **Tailwind CSS 4** + **DaisyUI 5** with two themes of its own (`app.css`), and the self-hosted font
-  **Schibsted Grotesk**
+- **Tailwind CSS 4** + **DaisyUI 5** with two themes of its own (`app.css`), and the self-hosted fonts
+  **Special Gothic** and **Special Gothic Expanded One**
 - **Drizzle ORM** over **SQLite** (`bun:sqlite` at runtime — no native `better-sqlite3` build
   needed; see [NixOS notes](#nixos-notes))
 - **`@sveltejs/adapter-bun`** — self-hosted on Bun, matching the "storage is local disk" design
@@ -332,7 +332,7 @@ went, and the reverted status goes through the same writer.
 
 **Progress and end states.** The number of photos left and a thin bar over the whole album, coloured
 by decision. The end shows the result for the album, the next step (download, or compare with the
-others) and a contact sheet of the photos that were just sorted.
+others), the album's wallet with the best photos, and everything that was just sorted.
 
 **Accessibility.** Keyboard: `←` discard, `→` keep, `↑` favorite, `Backspace` or `⌘/Ctrl+Z` undo,
 through the same decision path as gestures. Decisions are announced to screen readers, all controls
@@ -416,7 +416,7 @@ is the only one that asks for confirmation. Whatever can be undone offers "Undo"
 them try the real `SwipeCard` and `CompareSlider` with sample photos (`src/lib/demo/`, sources in its
 `CREDITS.md`); nothing of that is sent or stored. Its answers about data are short versions of the
 privacy page, so the two have to agree. The name of the operator is only on the legal pages, which
-are kept out of search engines on purpose. `static/og.jpg` is the preview image for shared links.
+are kept out of search engines on purpose. `static/preview.jpg` is the preview image for shared links.
 
 ### Privacy page and imprint
 
@@ -469,8 +469,9 @@ src/
     toasts.svelte.ts, confirm.svelte.ts - app-wide messages and confirmation dialog
     swipeDeck.svelte.ts, albumPhotos.svelte.ts, uploadSession.svelte.ts - state of one page each
     prefetchQueue.ts     - preview-image prefetch sequencing for the swipe deck
+    tones.ts, themeColor.ts - paper colours, and the browser bar that follows them
     demo/                - sample photos of the info page
-    components/          - Page and Stage (the two page frames), SwipeCard, PhotoViewer, ...
+    components/          - Page, FormPage and Stage (the page frames), SwipeCard, Wallet, ...
     server/
       db/
         schema.ts        — Drizzle schema
@@ -499,15 +500,25 @@ page in the same directory (API endpoints live in a dedicated subpath, e.g.
 
 ## Design language
 
-Think of a contact sheet and a grease pencil: quiet, neutral surfaces, and marks on the photos.
+Think of a stack of prints fresh from the photo lab: you go through them at the table, mark them with
+a grease pencil and put the good ones back in their wallet. A magpie flies off with the best.
 
-- **Colour means something.** Green keeps, red discards or warns, gold is a favorite, blue is a
-  selection. Everything else is neutral, buttons included, so that the photos bring the colour. The
-  themes in `app.css` define these as `keep`, `discard` and `favorite`, for light and dark.
-- **The same three marks everywhere** (`Mark.svelte`): on buttons, thumbnails, filters and votes.
-- **Two frames.** `Page` for lists and forms, following the colour scheme of the device. `Stage` for one
-  photo at a time, always dark and full screen, with the controls in reach of the thumb.
-- **One main action per screen**, in the primary colour.
+- **Corners or round.** Photos and paper have sharp corners. Everything to press is round and in ink.
+  No cards, no grey boxes, no shadows except under prints.
+- **Photos are prints** (`.print`): a white edge and their own proportions. In lists they lie in rows of
+  equal height (`.sheet`) instead of being cropped to squares.
+- **Albums are wallets** (`Wallet.svelte`) in one of five paper colours. The colour depends on the id
+  (`albumTone` in `tones.ts`), so it is the same for everyone. Inside an album it fills the top of the
+  page. Where the wallet itself is shown, it lies on another colour (`toneBehind`).
+- **Paper colours fill whole areas from edge to edge** (`.flood`), always with dark text, in both colour
+  schemes. Below them the page is white, or dark if the device is.
+- **Decisions are grease pencil** (`WaxMark.svelte`): green keeps, red discards, yellow is a favorite,
+  always together with the shape of the mark. While swiping, the finger draws it. Small marks on
+  buttons, filters and votes are `Mark.svelte`.
+- **Three frames.** `Page` for lists and forms, `FormPage` for what people see before they know Yangle,
+  `Stage` for one photo at a time: always dark and full screen, with the controls in reach of the thumb.
+- **Two fonts.** Special Gothic Expanded One for titles and names of albums, Special Gothic for the rest.
+- **One main action per screen**, as a filled button.
 - **Plain words** that say what happens. See "Words" under [Decisions](#decisions).
 
 The core interaction (binary keep-or-discard decision) is a yin-yang metaphor, so one
@@ -515,7 +526,7 @@ deliberate visual nod reinforces it without turning the UI kitschy: the near-dup
 resolution screen's split-screen divider is a curved S-line (literally the yin-yang boundary
 shape), not a straight one; its midpoint follows the drag and its control points scale with the
 drag offset instead of flattening at the extremes. Deliberately kept to just this one spot for the
-MVP: the look otherwise stays neutral, with no yin-yang imagery in navigation, icons or the logo.
+MVP: there is no yin-yang imagery in navigation, icons or the logo.
 
 ## Status / roadmap
 
