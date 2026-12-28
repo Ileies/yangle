@@ -19,6 +19,8 @@ SQLite app that keeps uploaded photos on local disk.
 - **Passwordless auth** - magic-link email sign-in with a 6-digit code alternative (for signing in
   on a different device than the one the email is read on), revocable sessions. Optionally
   **Login with RizinOS**, see [Login with RizinOS](#login-with-rizinos).
+- **Profile pictures**: optional, cut to size right after choosing, visible only to people who share
+  an album with you. See [Profile pictures](#profile-pictures).
 - **Albums**: create, upload (drag/pick files or a whole folder), share. HEIC/HEIF and AVIF
   decoding requires a supported macOS/Windows host; Linux uploads must use JPEG, PNG or WebP.
 - **Dedup on upload** — content-hash based, so re-uploading the same photo (even renamed) never
@@ -196,8 +198,25 @@ Node's ESM loader, which doesn't understand the `bun:sqlite` import scheme used 
   `/invite/[token]` can send a visitor through sign-in and back.
 - Page loads use `requireUser(event)`, which sends visitors to `/login` and back to the page they
   wanted. `/login` submits the code by itself once it is complete.
-- `POST /logout` ends the current session. `/profile` edits the display name, manages the RizinOS
-  connection and offers "Log out on all devices" (`destroyAllSessions()`).
+- `POST /logout` ends the current session. `/profile` edits the display name and the
+  [picture](#profile-pictures), manages the RizinOS connection and offers "Log out on all devices"
+  (`destroyAllSessions()`).
+
+### Profile pictures
+
+- **Choosing** (`PictureCropper.svelte`, `profilePicture.ts`): the user moves and zooms the photo in a
+  square with a circle on it. The browser cuts it out and sends only that, as a new JPEG. The original
+  with its details, such as the place, never leaves the device, and formats the server cannot decode
+  (HEIC on Linux) work as long as the browser can show them.
+- **Saving** (`PUT` and `DELETE /profile/picture`, `server/pictures.ts`): the server only takes square
+  images and always encodes them again, to a WebP of 384px in `pictures/` under `DATA_DIR`. The file is
+  named after `users.picture_id`, a new random id for every picture. The file before it is deleted.
+- **Access** (`/pictures/[id]`): the user, and everyone who is in an album with them. Because the id
+  changes with the picture, browsers may cache it for good.
+- **Showing**: `Avatar.svelte` everywhere, with the first letter of the name if there is no picture or
+  it cannot be loaded. The invite page doesn't show the picture of the owner, since it is open to
+  anyone who has the link.
+- Deleting a `users` row by hand leaves the picture on disk: delete `pictures/<picture_id>.webp` too.
 
 ### Login with RizinOS
 
@@ -436,7 +455,7 @@ separate mechanisms.
 
 | Table                                        | Purpose                                                                                           |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `users`                                      | keyed by email                                                                                    |
+| `users`                                      | keyed by email, with display name and the id of the profile picture                               |
 | `magic_links`                                | one-time login tokens + 6-digit codes (5 guesses max), 15 min TTL                                 |
 | `sessions`                                   | revocable server-side sessions, 30 day TTL                                                        |
 | `rizinos_accounts`                           | RizinOS account (issuer + subject) that signs in to a user, at most one per user                  |
@@ -464,6 +483,7 @@ src/
     api.ts               - requests from the browser to this app's endpoints
     nextStep.ts          - the one thing to do next in an album
     swipeIntent.ts, zoom.ts - what a gesture means, as pure functions
+    profilePicture.ts    - opens and cuts out a profile picture in the browser
     decisionWriter.ts    - saves decisions in batches, with retries
     freshness.ts         - reloads page data after decisions that were still being saved
     toasts.svelte.ts, confirm.svelte.ts - app-wide messages and confirmation dialog
@@ -482,12 +502,13 @@ src/
       storage.ts            — local-disk upload storage, thumbnail/preview generation, hashing
       albums.ts              — role/permission checks, album CRUD, sharing, invites
       photos.ts               — photo CRUD, dedup-by-hash lookup, duplicate clustering
+      pictures.ts             - profile pictures: saving, removing, who may see them
       decisions.ts             — per-user decision upserts
       conflicts.ts              — `together` mode's swipe-all-then-resolve conflict query
       downloads.ts               — ZIP download batches + per-photo download tracking
   routes/                — SvelteKit routes (pages + API endpoints)
   hooks.server.ts        — reads session cookie → `event.locals.user`
-storage/ (or DATA_DIR)   - data directory (local.db, originals/previews/thumbnails/zips); `data/` is gitignored
+storage/ (or DATA_DIR)   - data directory (local.db, originals/previews/thumbnails/pictures/zips); `data/` is gitignored
 drizzle/                 — generated SQL migrations
 ```
 

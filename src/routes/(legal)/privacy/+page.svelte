@@ -1,12 +1,13 @@
 <script lang="ts">
 	// Describes what the app does today. Update it, including the date, together with any change to
-	// what is stored (schema.ts, storage.ts, downloads.ts, cookies, browser storage), who can see it
+	// what is stored (schema.ts, storage.ts, pictures.ts, downloads.ts, cookies, browser storage), who can see it
 	// (albums.ts, conflicts.ts), what is sent (mail.ts, external links) or what deletion removes
 	// (deletePhotos, deleteAlbum). The seven days come from the nginx logrotate rule in the server's
 	// NixOS config: six daily archives plus the current log.
 	import {
 		LOGIN_CODE_LENGTH,
 		MAGIC_LINK_TTL_MS,
+		PICTURE_PX,
 		PREVIEW_MAX_PX,
 		RIZINOS_LOGIN_TTL_MS,
 		SESSION_TTL_MS,
@@ -30,7 +31,7 @@
 </svelte:head>
 
 <h1>Privacy</h1>
-<p class="text-sm text-base-content/60">Last updated: 27 December 2026</p>
+<p class="text-sm text-base-content/60">Last updated: 28 December 2026</p>
 
 <h2>In short</h2>
 <ul>
@@ -55,6 +56,11 @@
 	Your account consists of your email address, a display name and the date it was created. The
 	display name starts as the part of your address before the "@", and you can change it in your
 	profile. There is no password.
+</p>
+<p>
+	You can add a profile picture, but you do not have to. Your browser cuts the part you choose out
+	of the photo and sends only that, without details such as the place. The server stores it as an
+	image of {PICTURE_PX} by {PICTURE_PX} pixels until you replace or remove it in your profile.
 </p>
 <p>
 	To sign in, you enter your email address and receive a link and a {LOGIN_CODE_LENGTH}-digit code.
@@ -160,6 +166,9 @@
 		of the person who uploaded each photo.
 	</li>
 	<li>
+		<strong>Your profile picture</strong> can be seen by everyone who is in an album with you.
+	</li>
+	<li>
 		<strong>Contributors and the owner</strong> can add photos and permanently delete any photo of the
 		album.
 	</li>
@@ -200,9 +209,9 @@
 		scroll position.
 	</li>
 	<li>
-		Your browser may keep photos you have viewed in its cache for up to a year, so that they load
-		faster. They can remain there after you log out. On a shared device, clear the browser data for
-		this website.
+		Your browser may keep photos and profile pictures you have viewed in its cache for up to a year,
+		so that they load faster. They can remain there after you log out. On a shared device, clear the
+		browser data for this website.
 	</li>
 </ul>
 <p>
@@ -252,6 +261,9 @@
 	<li>
 		<strong>Removing a member</strong> ends their access. Their account, their decisions and the photos
 		they uploaded stay.
+	</li>
+	<li>
+		<strong>Replacing or removing your profile picture</strong> deletes the previous one from the server.
 	</li>
 	<li>
 		<strong>ZIP files</strong> created for downloads stay on the server, even after the photos or the

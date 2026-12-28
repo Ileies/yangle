@@ -69,7 +69,7 @@
 			{@render actions?.()}
 			{#if page.data.user}
 				<a href={resolve('/profile')} aria-label="Your profile" class="ml-1 rounded-full">
-					<Avatar name={page.data.user.displayName} />
+					<Avatar name={page.data.user.displayName} pictureId={page.data.user.pictureId} />
 				</a>
 			{/if}
 		</div>

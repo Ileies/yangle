@@ -15,6 +15,7 @@
 		type Point,
 		type Transform
 	} from '#lib/zoom.js';
+	import Avatar from './Avatar.svelte';
 	import DecisionButtons from './DecisionButtons.svelte';
 	import WeChatDownloadNotice from './WeChatDownloadNotice.svelte';
 
@@ -340,9 +341,12 @@
 								<dd>{dateTime.format(photo.takenAt)}</dd>
 							</div>
 						{/if}
-						<div>
-							<dt>Added by {photo.uploaderName}</dt>
-							<dd>{dateTime.format(photo.uploadedAt)}</dd>
+						<div class="flex items-center gap-3">
+							<Avatar name={photo.uploaderName} pictureId={photo.uploaderPictureId} />
+							<div class="min-w-0">
+								<dt class="break-words">Added by {photo.uploaderName}</dt>
+								<dd>{dateTime.format(photo.uploadedAt)}</dd>
+							</div>
 						</div>
 						{#if photo.latitude !== null && photo.longitude !== null}
 							<div>

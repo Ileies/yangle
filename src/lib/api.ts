@@ -9,18 +9,22 @@ export class ApiError extends Error {
 	}
 }
 
-// JSON request to one of the app's own endpoints. Throws an ApiError unless it worked. The
+// Request to one of the app's own endpoints, with JSON or a file as the body. Throws an ApiError unless it worked. The
 // message is the server's own, meant for people, if there is one.
 export async function api<T = unknown>(
 	path: string,
-	method: 'POST' | 'PATCH' | 'DELETE',
+	method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
 	body?: unknown,
 	options: { keepalive?: boolean } = {}
 ): Promise<T> {
+	const isFile = body instanceof Blob;
 	const response = await fetch(path, {
 		method,
-		headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-		body: body === undefined ? undefined : JSON.stringify(body),
+		headers: {
+			Accept: 'application/json',
+			'Content-Type': isFile ? body.type : 'application/json'
+		},
+		body: body === undefined || isFile ? body : JSON.stringify(body),
 		keepalive: options.keepalive
 	});
 	const data: unknown = await response.json().catch(() => null);

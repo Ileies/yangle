@@ -10,3 +10,8 @@ export type PhotoRendition = 'thumbnail' | 'preview' | 'original' | 'compat';
 export function photoUrl(photo: PhotoUrlIdentity, rendition: PhotoRendition): string {
 	return `/photos/${photo.id}/${rendition}?v=${encodeURIComponent(photo.contentHash)}`;
 }
+
+/** The address of a profile picture. */
+export function pictureUrl(pictureId: string): string {
+	return `/pictures/${encodeURIComponent(pictureId)}`;
+}

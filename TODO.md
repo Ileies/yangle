@@ -14,7 +14,7 @@ oversights. See `CLAUDE.md` for operational gotchas when working in this repo.
       touch timing quirks or memory pressure). Swiping, pinching, panning, direction lock and undo
       have been checked with emulated touch input in Chrome, never for real gesture feel. The same
       goes for the photo viewer (leafing, pulling down to close), the comparison slider, the long
-      press on the album page, and the sample deck on the info page.
+      press on the album page, the sample deck on the info page, and cutting out a profile picture.
   - Orientation: with the rotation lock on nothing changes, without it the buttons of the deck move
     to the right side of a phone held sideways.
   - Uploading a few hundred photos from a phone: memory while checking them, and whether the screen

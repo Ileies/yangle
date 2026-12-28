@@ -6,6 +6,7 @@
 	import { resolve } from '$app/paths';
 	import { Undo2 } from '@lucide/svelte';
 	import { api } from '#lib/api.js';
+	import Avatar from '#lib/components/Avatar.svelte';
 	import DecisionButtons from '#lib/components/DecisionButtons.svelte';
 	import Mark from '#lib/components/Mark.svelte';
 	import Page from '#lib/components/Page.svelte';
@@ -116,13 +117,21 @@
 				{/key}
 			</div>
 			<ul
-				class="flex max-h-28 shrink-0 flex-wrap justify-center gap-x-6 gap-y-2 overflow-y-auto"
+				class="flex max-h-28 shrink-0 flex-wrap justify-center gap-x-6 gap-y-2 overflow-y-auto pb-1.5"
 				aria-label="What everyone decided"
 			>
 				{#each current.votes as vote, i (i)}
 					<li class="flex items-center gap-2 font-semibold">
-						<span class="grid size-8 place-items-center rounded-full text-ink {COLOR[vote.status]}">
-							<Mark status={vote.status} filled class="size-4.5" />
+						<!-- The mark is stuck to the person, like a sticker. -->
+						<span class="relative flex pr-2.5">
+							<Avatar name={vote.name} pictureId={vote.pictureId} />
+							<span
+								class="absolute right-0 -bottom-1 grid size-6 place-items-center rounded-full text-ink ring-2 ring-base-100 {COLOR[
+									vote.status
+								]}"
+							>
+								<Mark status={vote.status} filled class="size-3.5" />
+							</span>
 						</span>
 						{vote.you ? 'You' : vote.name}
 						<span class="sr-only">: {DECISION_WORDS[vote.status].action}</span>
@@ -203,8 +212,9 @@
 			{#if !data.alone && data.stillSorting.length > 0}
 				<ul class="flex w-full max-w-md flex-col divide-y-2 divide-current text-lg">
 					{#each data.stillSorting as member, i (i)}
-						<li class="flex justify-between gap-4 py-2.5">
-							<span class="min-w-0 font-semibold break-words"
+						<li class="flex items-center gap-3 py-2.5">
+							<Avatar name={member.name} pictureId={member.pictureId} />
+							<span class="min-w-0 grow font-semibold break-words"
 								>{member.you ? 'You' : member.name}</span
 							>
 							<span class="shrink-0">{member.left} left to sort</span>

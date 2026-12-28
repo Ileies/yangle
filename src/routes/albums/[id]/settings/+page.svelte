@@ -226,7 +226,7 @@
 					<li
 						class="grid grid-cols-[auto_1fr] items-center gap-3 py-3 lg:grid-cols-[auto_1fr_auto]"
 					>
-						<Avatar name={member.name} />
+						<Avatar name={member.name} pictureId={member.pictureId} />
 						<div class="min-w-0">
 							<p class="truncate font-semibold">{member.name}</p>
 							<p class="muted truncate text-sm">{member.email}</p>

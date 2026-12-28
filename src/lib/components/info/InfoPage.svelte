@@ -48,6 +48,12 @@
 			gone: 'Write to me. There is no button for it yet.'
 		},
 		{
+			what: 'Your profile picture',
+			detail: 'Only if you add one.',
+			who: 'The people you share an album with.',
+			gone: 'When you replace or remove it.'
+		},
+		{
 			what: 'ZIP files',
 			detail: 'A download is packed on the server first.',
 			who: 'Only you can fetch it.',
