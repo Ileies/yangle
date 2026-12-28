@@ -66,12 +66,13 @@ export type AlbumSummary = {
 	name: string;
 	// Null for the user's own albums.
 	ownerName: string | null;
-	people: number;
+	// Only filled for the user's own albums, because it contains addresses.
+	sharedWith: Omit<AlbumMember, 'role'>[];
 	counts: Record<DecisionStatus, number>;
 	coverPhotos: PhotoUrlRef[];
 };
 
-// Someone with access to an album. The address is only for the owner's eyes, see the settings.
+// Someone with access to an album. The address is only for the owner's eyes.
 export type AlbumMember = {
 	email: string;
 	name: string;

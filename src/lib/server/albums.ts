@@ -92,14 +92,19 @@ export async function listAlbumsFor(email: string): Promise<AlbumSummary[]> {
 			.where(inArray(photos.albumId, albumIds))
 			.groupBy(photos.albumId),
 		db
-			.select({ albumId: albumShares.albumId, members: count() })
+			.select({
+				albumId: albumShares.albumId,
+				person: { email: users.email, name: users.displayName, pictureId: users.pictureId }
+			})
 			.from(albumShares)
-			.where(inArray(albumShares.albumId, albumIds))
-			.groupBy(albumShares.albumId)
+			.innerJoin(albums, eq(albums.id, albumShares.albumId))
+			.innerJoin(users, eq(users.email, albumShares.email))
+			.where(eq(albums.ownerEmail, email))
+			.orderBy(albumShares.invitedAt)
 	]);
 
 	const latestUpload = new Map(uploadRows.map((row) => [row.albumId, row.latest ?? 0]));
-	const members = new Map(shareRows.map((row) => [row.albumId, row.members]));
+	const sharesByAlbum = Map.groupBy(shareRows, (row) => row.albumId);
 	const counts = new Map(albumIds.map((id) => [id, emptyCounts()]));
 	for (const row of statusRows) {
 		// No row in `decisions` yet means the same as `undecided`.
@@ -114,7 +119,7 @@ export async function listAlbumsFor(email: string): Promise<AlbumSummary[]> {
 			id: row.id,
 			name: row.name,
 			ownerName: row.ownerEmail === email ? null : row.ownerName,
-			people: 1 + (members.get(row.id) ?? 0),
+			sharedWith: (sharesByAlbum.get(row.id) ?? []).map(({ person }) => person),
 			counts: counts.get(row.id)!,
 			coverPhotos: covers.get(row.id) ?? []
 		}));

@@ -256,7 +256,9 @@ and only in the browser that started it, and lets `openid-client` check the answ
 ### Albums and upload
 
 - `/` is the [info page](#info-page), or redirects to `/albums` when signed in. `/albums` puts the
-  newest album with unsorted photos on top, then lists owned and shared albums. `/albums/new`
+  newest album with unsorted photos on top, then lists owned and shared albums. A button on the
+  user's own albums shows how many people they are shared with and opens the list of them
+  (`PeopleDialog.svelte`). The addresses in it are only sent to the owner. `/albums/new`
   creates one (name only) and goes straight on to the upload.
 - **Album page** (`/albums/[id]`): `nextStep.ts` picks the one thing to do next (add photos, sort,
   settle disagreements, wait for others, download). Below are all photos in the order of their file

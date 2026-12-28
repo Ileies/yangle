@@ -2,9 +2,10 @@
 	import { onMount } from 'svelte';
 	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { Plus } from '@lucide/svelte';
+	import { Plus, Users } from '@lucide/svelte';
 	import Magpie from '#lib/components/Magpie.svelte';
 	import Page from '#lib/components/Page.svelte';
+	import PeopleDialog from '#lib/components/PeopleDialog.svelte';
 	import PrintFan from '#lib/components/PrintFan.svelte';
 	import SortProgress from '#lib/components/SortProgress.svelte';
 	import Wallet from '#lib/components/Wallet.svelte';
@@ -36,10 +37,9 @@
 		if (album.counts.undecided > 0) return `${album.counts.undecided} of ${total} left to sort`;
 		return `${album.counts.keep + album.counts.favorite} of ${total} kept`;
 	}
-	function peopleText(album: AlbumSummary): string | null {
-		if (album.ownerName) return `From ${album.ownerName}`;
-		return album.people > 1 ? `With ${plural(album.people - 1, 'other', 'others')}` : null;
-	}
+
+	// The album whose people are on show.
+	let peopleOf: AlbumSummary | null = $state.raw(null);
 
 	const RATIOS = [3 / 2, 4 / 5, 3 / 2];
 </script>
@@ -47,19 +47,44 @@
 {#snippet shelf(albums: AlbumSummary[])}
 	<ul class="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 sm:gap-x-7 sm:gap-y-10 lg:grid-cols-4">
 		{#each albums as album (album.id)}
-			<li>
+			{@const people = album.sharedWith.length}
+			<li class="@container relative">
 				<a href={resolve('/albums/[id]', { id: String(album.id) })} class="block rounded-sm">
 					<Wallet tone={albumTone(album.id)} photos={album.coverPhotos}>
 						<span
 							class="display line-clamp-2 shrink-0 sm:line-clamp-3 text-[clamp(0.9375rem,8cqw,1.5rem)] leading-[1.05] break-words hyphens-auto"
 							>{album.name}</span
 						>
-						<span class="flex flex-wrap justify-between gap-x-3 text-sm leading-tight sm:text-base">
+						<span
+							class={[
+								'flex flex-wrap justify-between gap-x-3 text-sm leading-tight sm:text-base',
+								people > 0 && 'pr-9'
+							]}
+						>
 							<span class="font-semibold">{progressText(album)}</span>
-							{#if peopleText(album)}<span>{peopleText(album)}</span>{/if}
+							{#if album.ownerName}<span>From {album.ownerName}</span>{/if}
 						</span>
 					</Wallet>
 				</a>
+				<!-- Next to the link and not in it, because a link must not contain a button. The distances
+				     put it on the line of the progress text, with the padding of the wallet around it. -->
+				{#if people > 0}
+					<button
+						type="button"
+						class="absolute right-[calc(6cqw-0.4375rem)] bottom-[calc(5.5cqw-0.8rem)] grid size-11 cursor-pointer place-items-center rounded-full text-ink outline-ink hover:bg-ink/12"
+						aria-haspopup="dialog"
+						aria-label="{album.name}: shared with {plural(people, 'person', 'people')}"
+						onclick={() => (peopleOf = album)}
+					>
+						<span class="relative pr-2.5">
+							<Users class="size-5" />
+							<span
+								class="absolute -top-1 left-3.5 grid h-4 min-w-4 place-items-center rounded-full bg-ink px-1 text-[0.6875rem] leading-none font-semibold text-white tabular-nums ring-2 ring-(--tone)"
+								style:--tone={albumTone(album.id)}>{people}</span
+							>
+						</span>
+					</button>
+				{/if}
 			</li>
 		{/each}
 	</ul>
@@ -148,3 +173,5 @@
 		{/if}
 	{/if}
 </Page>
+
+{#if peopleOf}<PeopleDialog album={peopleOf} onClose={() => (peopleOf = null)} />{/if}
