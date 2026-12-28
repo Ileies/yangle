@@ -95,5 +95,5 @@
 		</div>
 	</SettingsSection>
 
-	<footer class="border-t-2 border-base-content pt-5"><SiteLinks /></footer>
+	{#snippet footer()}<SiteLinks />{/snippet}
 </Page>

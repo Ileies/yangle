@@ -20,7 +20,8 @@
 		fill = false,
 		actions,
 		head,
-		children
+		children,
+		footer
 	}: {
 		title: string;
 		tone: Tone;
@@ -31,6 +32,8 @@
 		actions?: Snippet;
 		head: Snippet;
 		children?: Snippet;
+		// Sits in the bottom left corner of the window, or below the content if that is longer.
+		footer?: Snippet;
 	} = $props();
 
 	let container = $derived(
@@ -86,4 +89,15 @@
 	>
 		{@render children?.()}
 	</main>
+{/if}
+
+{#if footer}
+	<!-- Sticky below the end of the window: it takes its place after the content, and a short page
+	     still shows it at the very bottom. -->
+	<footer
+		class="sticky top-full px-4 sm:px-8"
+		style="padding-bottom: calc(env(safe-area-inset-bottom) + 0.75rem)"
+	>
+		{@render footer()}
+	</footer>
 {/if}
