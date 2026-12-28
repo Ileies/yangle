@@ -16,7 +16,7 @@
 	// in, and on "/about" to everyone. The answers about data have to match the privacy page.
 	let { signedIn, heicSupported }: { signedIn: boolean; heicSupported: boolean } = $props();
 
-	const title = 'Yangle: sort your photos like a stack of prints';
+	const title = 'Yangle: speed dating for your photos';
 	const description =
 		'Go through the photos of a trip or party one by one, alone or together, and download the ones worth keeping. Free, without ads or tracking.';
 
@@ -90,15 +90,20 @@
 	</header>
 
 	<div class="opening mx-auto max-w-7xl px-5 pb-10 sm:px-8 lg:pb-16">
-		<h1 class="display text-[2.6rem] sm:text-6xl xl:text-7xl">
-			Sort your photos like a stack of prints.
+		<h1 class="display text-[clamp(2rem,11.4vw,2.6rem)] sm:text-6xl">
+			Speed&nbsp;dating for your photos.
 		</h1>
 		<div class="intro flex flex-col items-start gap-6">
-			<p class="max-w-[30em] text-lg leading-relaxed sm:text-xl sm:leading-relaxed">
-				Put the photos of a trip or a party into an album and go through them one by one. Right
-				keeps a photo, left discards it. The ones you kept come back as a ZIP, in the quality you
-				uploaded.
-			</p>
+			<div class="max-w-[30em] space-y-4 text-lg leading-relaxed sm:text-xl sm:leading-relaxed">
+				<p>
+					Smash or pass? You know this from dating apps. Why not apply it to your gallery as well?
+					That thing won't clean itself up, after all.
+				</p>
+				<p>
+					Put the photos of a trip or a party into an album and swipe. Right keeps a photo, left
+					discards it. The ones you kept come back as a ZIP, in the quality you uploaded.
+				</p>
+			</div>
 			<div class="flex flex-wrap gap-3">
 				{@render start('Create an album')}
 				<a href="#data" class="btn btn-lg btn-secondary">What happens to them?</a>
@@ -327,7 +332,9 @@
 		}
 		.opening h1 {
 			/* Keeps the longest line out of the magpie's way, however wide the column is. */
-			max-width: 6.8em;
+			max-width: 8.2em;
+			/* Next to the magpie, so that the text below starts under its tail. */
+			padding-top: 3.75rem;
 		}
 		.demo {
 			padding-top: 8rem;
