@@ -10,7 +10,9 @@
 		<meta name="mobile-web-app-capable" content="yes" />
 		<meta name="apple-mobile-web-app-capable" content="yes" />
 		<meta name="apple-mobile-web-app-status-bar-style" content="default" />
-		<link rel="icon" type="image/svg+xml" href="/icon.svg" />
+		<!-- Turns light in a dark browser. /favicon.ico cannot do that and is not listed here, so that no
+		     browser prefers it. Those without SVG icons ask for it on their own. -->
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 		<link rel="manifest" href="/manifest.webmanifest" />
 		%sveltekit.head%
