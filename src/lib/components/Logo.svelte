@@ -1,5 +1,5 @@
 <script lang="ts">
-	// The drawing of static/icon.svg, cropped and without the white, for the paper colours.
+	// The magpie of the install icons, cropped and without the white, for the paper colours.
 	import logo from './logo.svg';
 
 	let { wordmark = true }: { wordmark?: boolean } = $props();

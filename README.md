@@ -503,6 +503,9 @@ page in the same directory (API endpoints live in a dedicated subpath, e.g.
 Think of a stack of prints fresh from the photo lab: you go through them at the table, mark them with
 a grease pencil and put the good ones back in their wallet. A magpie flies off with the best.
 
+- **App mark.** The magpie carrying a photograph lives in `components/logo.svg`, which the app header
+  uses. The favicon (`static/favicon.svg`) is a simpler drawing of it for small sizes and turns sky blue
+  in a dark browser. The install icons are renditions of it on white.
 - **Corners or round.** Photos and paper have sharp corners. Everything to press is round and in ink.
   No cards, no grey boxes, no shadows except under prints.
 - **Photos are prints** (`.print`): a white edge and their own proportions. In lists they lie in rows of
