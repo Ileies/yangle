@@ -120,6 +120,20 @@ export async function listAlbumsFor(email: string): Promise<AlbumSummary[]> {
 		}));
 }
 
+async function albumIdsOf(email: string): Promise<number[]> {
+	const [owned, shared] = await Promise.all([
+		db.select({ id: albums.id }).from(albums).where(eq(albums.ownerEmail, email)),
+		db.select({ id: albumShares.albumId }).from(albumShares).where(eq(albumShares.email, email))
+	]);
+	return [...owned, ...shared].map(({ id }) => id);
+}
+
+// Whether there is an album both of them are in, no matter whose it is.
+export async function shareAnAlbum(email: string, otherEmail: string): Promise<boolean> {
+	const [albumIds, others] = await Promise.all([albumIdsOf(email), albumIdsOf(otherEmail)]);
+	return albumIds.some((id) => others.includes(id));
+}
+
 // The owner always has full (contributor-equivalent) rights, even without an albumShares row.
 export async function getAlbumRole(albumId: number, email: string): Promise<AlbumRole | null> {
 	const album = await db.query.albums.findFirst({ where: eq(albums.id, albumId) });
@@ -185,14 +199,24 @@ export async function listMembers(album: Pick<Album, 'id' | 'ownerEmail'>): Prom
 	const [owner, invited] = await Promise.all([
 		db.query.users.findFirst({ where: eq(users.email, album.ownerEmail) }),
 		db
-			.select({ email: albumShares.email, name: users.displayName, role: albumShares.role })
+			.select({
+				email: albumShares.email,
+				name: users.displayName,
+				pictureId: users.pictureId,
+				role: albumShares.role
+			})
 			.from(albumShares)
 			.innerJoin(users, eq(users.email, albumShares.email))
 			.where(eq(albumShares.albumId, album.id))
 			.orderBy(albumShares.invitedAt)
 	]);
 	return [
-		{ email: album.ownerEmail, name: owner?.displayName ?? '', role: AlbumRole.Owner },
+		{
+			email: album.ownerEmail,
+			name: owner?.displayName ?? '',
+			pictureId: owner?.pictureId ?? null,
+			role: AlbumRole.Owner
+		},
 		...invited
 	];
 }

@@ -93,7 +93,7 @@ export const heicSupported = process.platform !== 'linux';
 // below both end up writing their own temp file and renaming over the same destination - since
 // content hash guarantees the bytes are identical, whichever rename lands last "wins" harmlessly
 // instead of the two writers corrupting a shared destination file mid-write.
-async function writeAtomic(
+export async function writeAtomic(
 	destPath: string,
 	write: (tempPath: string) => Promise<unknown>
 ): Promise<void> {

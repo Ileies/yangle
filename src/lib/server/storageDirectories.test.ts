@@ -13,6 +13,7 @@ test('creates every storage directory and is safe to run again', async () => {
 
 		expect((await readdir(storageDir)).sort()).toEqual([
 			'originals',
+			'pictures',
 			'previews',
 			'thumbnails',
 			'zips'

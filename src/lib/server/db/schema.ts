@@ -11,6 +11,9 @@ import { integer, primaryKey, real, sqliteTable, text, unique } from 'drizzle-or
 export const users = sqliteTable('users', {
 	email: text('email').notNull().primaryKey(),
 	displayName: text('display_name').notNull(),
+	// Names the file of the profile picture. Random, and a new one for every picture, so its address
+	// never shows an old one. Null means no picture.
+	pictureId: text('picture_id').unique(),
 	createdAt: integer('created_at').notNull()
 });
 

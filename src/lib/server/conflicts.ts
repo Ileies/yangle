@@ -8,7 +8,7 @@ import type { Album, AlbumMember } from '#lib/types.js';
 
 export type ConflictEntry = {
 	photo: { id: number; contentHash: string; displayName: string; width: number; height: number };
-	votes: { name: string; you: boolean; status: DecisionStatus }[];
+	votes: { name: string; pictureId: string | null; you: boolean; status: DecisionStatus }[];
 };
 
 // The photos of a `together` album that need a joint call: every member has made a real decision
@@ -36,8 +36,9 @@ export async function listConflicts(
 	const conflicts: ConflictEntry[] = [];
 	for (const photo of photos) {
 		const byEmail = new Map(byPhoto.get(photo.id)?.map((row) => [row.email, row.status]));
-		const votes = everyone.map(({ email, name }) => ({
+		const votes = everyone.map(({ email, name, pictureId }) => ({
 			name,
+			pictureId,
 			you: email === viewerEmail,
 			status: byEmail.get(email) ?? DecisionStatus.Undecided
 		}));

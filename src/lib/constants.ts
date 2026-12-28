@@ -16,6 +16,8 @@ export const RIZINOS_LOGIN_COOKIE = 'rizinos_login';
 export const THUMBNAIL_MAX_PX = 320;
 export const PREVIEW_MAX_PX = 1600;
 export const IMAGE_QUALITY = 82;
+// Profile pictures are square. Enough for the print on the profile page on a sharp screen.
+export const PICTURE_PX = 384;
 
 // Swipe deck prefetching: how many photos ahead of the current one to have in-memory
 // preview images ready for, fetched only while the current photo isn't itself still loading.

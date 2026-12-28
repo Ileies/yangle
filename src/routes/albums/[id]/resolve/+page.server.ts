@@ -25,8 +25,9 @@ export const load: PageServerLoad = async (event) => {
 		conflicts,
 		alone: members.length === 1,
 		stillSorting: members
-			.map(({ email, name }) => ({
+			.map(({ email, name, pictureId }) => ({
 				name,
+				pictureId,
 				you: email === user.email,
 				left: unsorted.get(email) ?? 0
 			}))

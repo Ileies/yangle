@@ -35,6 +35,7 @@ export enum DownloadBatchStatus {
 export type User = {
 	email: string;
 	displayName: string;
+	pictureId: string | null;
 	createdAt: number;
 };
 
@@ -74,6 +75,7 @@ export type AlbumSummary = {
 export type AlbumMember = {
 	email: string;
 	name: string;
+	pictureId: string | null;
 	role: AlbumRole;
 };
 
@@ -88,6 +90,7 @@ export type AlbumPhoto = {
 	takenAt: number | null;
 	uploadedAt: number;
 	uploaderName: string;
+	uploaderPictureId: string | null;
 	latitude: number | null;
 	longitude: number | null;
 };

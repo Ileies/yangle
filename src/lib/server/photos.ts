@@ -109,6 +109,7 @@ export async function listAlbumPhotos(albumId: number): Promise<AlbumPhoto[]> {
 			takenAt: photos.takenAt,
 			uploadedAt: photos.uploadedAt,
 			uploaderName: users.displayName,
+			uploaderPictureId: users.pictureId,
 			latitude: photos.latitude,
 			longitude: photos.longitude
 		})

@@ -57,6 +57,13 @@
 			"when": 1798326151573,
 			"tag": "0007_kind_slipstream",
 			"breakpoints": true
+		},
+		{
+			"idx": 8,
+			"version": "6",
+			"when": 1798488385081,
+			"tag": "0008_bent_yellow_claw",
+			"breakpoints": true
 		}
 	]
 }
